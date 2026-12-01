@@ -1,16 +1,16 @@
-name: Q2 load test (one-off re-measurement)
+name: Q2 one-at-a-time measurement (one-off)
 
-# One-off: re-run the Q2 load test (#68) from a GitHub-hosted runner after the speed fix
-# in #81, because a home connection's upload speed dominated a local re-run. This branch
-# is not meant to be merged.
+# One-off: time product identification on staging when requests arrive one at a time,
+# from a GitHub-hosted runner, to compare with the 20-concurrent load test (#68, #5).
+# This branch is not meant to be merged.
 
 on:
   push:
     branches: [chore/q2-remeasure]
 
 jobs:
-  load-test:
-    name: Load test against staging (Q2)
+  one-at-a-time:
+    name: One identification at a time against staging (Q2)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -24,18 +24,64 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
-      - name: Run the load test
+      - name: Time identifications one at a time
         run: |
-          status=0
-          python -m scripts.load_test --out ../q2-load-test.json > ../q2-load-test.md || status=$?
-          cat ../q2-load-test.md
-          cat ../q2-load-test.md >> "$GITHUB_STEP_SUMMARY"
-          echo "load test exit status: $status (1 means a Q2 target was missed)"
+          python - <<'PY' | tee ../q2-sequential.md
+          import json
+          import statistics
+          import time
+          from dataclasses import asdict
+
+          import requests
+
+          from scripts.load_test import MAX_SECONDS, TARGET_SECONDS, LoadTest, load_photos, percentile
+
+          test = LoadTest()
+          cold = test.wake()
+          trips = test.round_trips()
+          photos = load_photos()
+          rows = []
+          with requests.Session() as http:
+              test.identify(next(p for p in photos if p.case == "no_barcode"), http)  # warm-up
+              for number in (1, 2):
+                  for photo in photos:
+                      rows.append((number, test.identify(photo, http)))
+                      time.sleep(4)  # one user scanning; also keeps Open Food Facts within 15 reads a minute
+
+          def line(label, samples):
+              seconds = [s.seconds for s in samples]
+              within = sum(s <= TARGET_SECONDS for s in seconds)
+              over = sum(s > MAX_SECONDS for s in seconds)
+              unexpected = sum(not s.expected for s in samples)
+              return (f"| {label} | {len(samples)} | {within / len(samples):.0%} | {statistics.median(seconds):.2f} s | "
+                      f"{percentile(seconds, 0.95):.2f} s | {max(seconds):.2f} s | {over} | {unexpected} |")
+
+          print("# Q2: one identification at a time (staging)")
+          print()
+          print(f"- Cold start: {cold:.1f} s until /api/health answered (not counted below).")
+          print(f"- /api/health round trip: median {statistics.median(trips):.2f} s.")
+          print("- Each of the 20 photos of the load-test set, one at a time, 4 s apart, twice.")
+          print()
+          print("| Identifications | n | Within 5 s | p50 | p95 | Max | Over 10 s | Unexpected |")
+          print("|---|---:|---:|---:|---:|---:|---:|---:|")
+          print(line("All", [s for _, s in rows]))
+          print(line("First pass (external lookups)", [s for n, s in rows if n == 1]))
+          print(line("Second pass (cached lookups)", [s for n, s in rows if n == 2]))
+          for kind in sorted({s.kind for _, s in rows}):
+              print(line(f"Kind: {kind}", [s for _, s in rows if s.kind == kind]))
+          print()
+          for n, s in rows:
+              if not s.expected:
+                  print(f"- unexpected: pass {n} {s.photo}: {s.outcome} after {s.seconds:.2f} s")
+          with open("../q2-sequential.json", "w", encoding="utf-8") as out:
+              json.dump([{"pass": n, **asdict(s)} for n, s in rows], out, indent=1)
+          PY
+          cat ../q2-sequential.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: q2-load-test
+          name: q2-sequential
           path: |
-            q2-load-test.md
-            q2-load-test.json
+            q2-sequential.md
+            q2-sequential.json
           retention-days: 30
