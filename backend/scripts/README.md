@@ -49,7 +49,7 @@ The target is the constant `TARGET_ACCURACY`. Q1 allows changing it only through
 
 ### In CI
 
-`.github/workflows/extraction-benchmark.yml` runs the benchmark on pull requests that change the extraction code (`label_extraction.py`, `label_reading.py`, `package_nutrition.py`, the product model), the benchmark script or the fixtures, and on demand from the Actions tab. It prints the report into the job summary, keeps the saved replies as a build artifact for 30 days, and fails the check on exit status 1 (setup error or INCOMPLETE run) or 2 (below target).
+`.github/workflows/extraction-benchmark.yml` runs the benchmark when someone starts it by hand (Actions, Extraction benchmark, Run workflow); it does not start on pull requests. It prints the report into the job summary, keeps the saved replies as a build artifact for 30 days, and fails the check on exit status 1 (setup error or INCOMPLETE run) or 2 (below target).
 
 It needs the repository secret `GEMINI_API_KEY` (Settings, Secrets and variables, Actions, New repository secret). Add it in GitHub's page, never in a file or a chat. Optionally add the repository variable `VISION_MODEL`. Without the secret the job passes with a warning and the benchmark did not run, so do not read a green check as "benchmark passed" until the secret exists. A full run makes 54 requests and can take several minutes. If the key is the one the staging server uses, a run can use up the day's free quota and break the Nutrition Facts photo path on staging, so use a **separate key** for the CI secret (and avoid running it just before a demo). on the free tier a rate limit adds 30-second waits.
 
