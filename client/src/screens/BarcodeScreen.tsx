@@ -75,13 +75,20 @@ type Props = {
   onPhotoInstead?: () => void;
   /** False while the server is still waking or cannot be reached; scanning waits for it. */
   ready?: boolean;
+  /** Opens the past scans. Offered even while the server is waking: they need no server. */
+  onPastScans?: () => void;
 };
 
 /**
  * Take or upload a photo of a product, send it to the backend, show the barcode found.
  * On the web, a webcam mode keeps scanning until it reads one.
  */
-export default function BarcodeScreen({ onBarcode, onPhotoInstead, ready = true }: Props) {
+export default function BarcodeScreen({
+  onBarcode,
+  onPhotoInstead,
+  ready = true,
+  onPastScans,
+}: Props) {
   const [state, setState] = useState<ScreenState>({ kind: 'idle' });
   // Only the latest request may update the screen; older ones, and ones that finish
   // after the screen is gone, are ignored.
@@ -205,6 +212,12 @@ export default function BarcodeScreen({ onBarcode, onPhotoInstead, ready = true 
           <ActionButton label="Take photo" onPress={() => pick('camera')} disabled={waiting} />
         )}
       </View>
+
+      {onPastScans ? (
+        <View style={styles.buttons}>
+          <ActionButton label="Past scans" onPress={onPastScans} disabled={false} />
+        </View>
+      ) : null}
 
       {onBarcode && !busy ? (
         <View style={styles.samples}>

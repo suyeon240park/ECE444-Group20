@@ -2,14 +2,18 @@
  * Which screens are open, as a stack: the last entry is the one on screen and Back removes it.
  * Pure functions, so the rules can be tested without React (tests/navigation.test.mjs).
  */
+import type { HistoryEntry, SaveReason } from './history';
 import type { AnalysisResult } from './productResult';
 import type { PhotoReading } from './screens/ConfirmPhotoValuesScreen';
 
 export type Screen =
   | { kind: 'scan' }
-  | { kind: 'loading'; barcode: string }
-  | { kind: 'error'; barcode: string; code: string; message: string }
-  | { kind: 'results'; analysis: AnalysisResult }
+  | { kind: 'history' }
+  // `reason` says how the result is saved, and stays the same when a failed lookup is retried.
+  | { kind: 'loading'; barcode: string; reason: SaveReason }
+  | { kind: 'error'; barcode: string; reason: SaveReason; code: string; message: string }
+  // `saved` is set while the page shows a past scan itself, not a newer result.
+  | { kind: 'results'; analysis: AnalysisResult; saved?: HistoryEntry }
   | { kind: 'ingredient'; analysis: AnalysisResult; ingredientId: string }
   // The label-photo path (#63). Back returns to whichever screen opened it.
   | { kind: 'photo'; barcode: string | null }
@@ -23,13 +27,13 @@ export type Entry = {
   scrollY: number;
 };
 
-export type ResultsEntry = Entry & { screen: { kind: 'results' } };
+type EntryOf<K extends Screen['kind']> = Entry & { screen: Extract<Screen, { kind: K }> };
 
 /** Never empty: the first entry is home. */
 export type Stack = readonly Entry[];
 
 /** Screens a product is opened from. Everything above them belongs to that product. */
-const BASE_KINDS: readonly Screen['kind'][] = ['scan'];
+const BASE_KINDS: readonly Screen['kind'][] = ['scan', 'history'];
 
 let lastId = 0;
 
@@ -75,8 +79,8 @@ export function popTo(stack: Stack, depth: number): Stack {
   return kept < stack.length ? stack.slice(0, kept) : stack;
 }
 
-/** The results page on or under the top, if there is one. */
-export function openResults(stack: Stack): ResultsEntry | null {
-  const found = [...stack].reverse().find((item) => item.screen.kind === 'results');
-  return (found as ResultsEntry | undefined) ?? null;
+/** The screen of this kind on or nearest under the top, if there is one. */
+export function nearest<K extends Screen['kind']>(stack: Stack, kind: K): EntryOf<K> | null {
+  const found = [...stack].reverse().find((item) => item.screen.kind === kind);
+  return (found as EntryOf<K> | undefined) ?? null;
 }
