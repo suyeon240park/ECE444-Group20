@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import {
@@ -77,7 +78,7 @@ export default function App() {
   const view = current.screen;
   const canGoBack = stack.length > 1;
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
 
   // The confirm screen whose values were edited; leaving it asks first.
