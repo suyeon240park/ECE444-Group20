@@ -1,0 +1,41 @@
+name: Q2 load test (one-off re-measurement)
+
+# One-off: re-run the Q2 load test (#68) from a GitHub-hosted runner after the speed fix
+# in #81, because a home connection's upload speed dominated a local re-run. This branch
+# is not meant to be merged.
+
+on:
+  push:
+    branches: [chore/q2-remeasure]
+
+jobs:
+  load-test:
+    name: Load test against staging (Q2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Run the load test
+        run: |
+          status=0
+          python -m scripts.load_test --out ../q2-load-test.json > ../q2-load-test.md || status=$?
+          cat ../q2-load-test.md
+          cat ../q2-load-test.md >> "$GITHUB_STEP_SUMMARY"
+          echo "load test exit status: $status (1 means a Q2 target was missed)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q2-load-test
+          path: |
+            q2-load-test.md
+            q2-load-test.json
+          retention-days: 30
