@@ -132,7 +132,7 @@ https://github.com/suyeon240park/ECE444-Group20/issues/6
 
 ## Questions to Clarify
 
-Most requirement-level questions were resolved during story review. The following uncertainties remain and could affect the selected requirements.
+Most requirement-level questions were resolved during story review. The following uncertainties remained at Milestone 2. Each now has an **Outcome** line saying how it was answered and where the answer is recorded.
 
 ### 1. Is Open Food Facts sufficiently complete for Canadian products?
 
@@ -142,6 +142,8 @@ Most requirement-level questions were resolved during story review. The followin
 
 **Why it matters:** Product identification and ingredient analysis depend on database coverage, while whole-package nutrition requires a reliable package quantity or servings-per-package value. If coverage is insufficient, the fallback behavior or project scope may need to change.
 
+**Outcome (October 9, 2026, [#28](https://github.com/suyeon240park/ECE444-Group20/issues/28#issuecomment-6090889655)):** 29 of 30 sampled products were found, but only 9 of the 29 had ingredients, nutrition, serving size and package quantity together. The scope did not change; the Nutrition Facts photo fallback and the "not available" states in F1 to F4 are part of the normal flow, not rare cases.
+
 ### 2. How will net package quantity be obtained when it is missing?
 
 **Question:** If a product is identified but the database does not provide a reliable package quantity or servings-per-package value, should the application request another source of that information or simply omit whole-package nutrition?
@@ -149,6 +151,8 @@ Most requirement-level questions were resolved during story review. The followin
 **How to clarify:** Measure how often package quantity is available during the Open Food Facts coverage test. If it is frequently unavailable, evaluate the simplest feasible fallback before final implementation.
 
 **Current rule:** Until a reliable source is available, the application must not estimate whole-package nutrition from unsupported package information.
+
+**Outcome (October 9, 2026, [#28](https://github.com/suyeon240park/ECE444-Group20/issues/28#issuecomment-6090889655)):** package quantity was present for 15 of the 29 products found. No other source was added, so the current rule stands: F2 shows no whole-package value when the package information is missing or cannot be related to the serving size.
 
 ### 3. Which OCR approach can meet the extraction-accuracy requirement?
 
@@ -158,6 +162,8 @@ Most requirement-level questions were resolved during story review. The followin
 
 **Why it matters:** If the selected approach cannot reliably identify uncertain fields, the application may need stronger user-confirmation behavior.
 
+**Outcome (October 9, 2026, [#16](https://github.com/suyeon240park/ECE444-Group20/issues/16#issuecomment-6072923186)):** the label is read by a vision model (`gemini-3.5-flash`) instead of classic OCR. It read 166 of 166 fields on the 10 prototype photos but reports no per-field confidence, so the confidence threshold in F1 and Q1 was replaced by confirmation by the user. Where this document says "OCR", it means this label extraction.
+
 ### 4. Are uploaded product photos retained?
 
 **Question:** Does the application store uploaded product or Nutrition Facts photos after processing?
@@ -165,6 +171,8 @@ Most requirement-level questions were resolved during story review. The followin
 **How to clarify:** Make an explicit team privacy decision before implementation.
 
 **Preferred default:** Delete user-uploaded photos after extraction unless the user explicitly agrees to contribute an image to a test/benchmark dataset. Any retained benchmark images should not contain unnecessary personal information.
+
+**Outcome:** the application keeps no uploaded photo. A Nutrition Facts photo is sent to Google's Gemini service to be read, and the label-photo screen says so before the photo is sent ([#16](https://github.com/suyeon240park/ECE444-Group20/issues/16), [#63](https://github.com/suyeon240park/ECE444-Group20/issues/63)). The benchmark set uses only the team's photos and openly licensed ones, never user uploads.
 
 ---
 
@@ -259,13 +267,16 @@ https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/
   - ingredient analysis under F4 is unavailable; and
   - ingredient-list OCR is not attempted.
 
-#### Uncertain OCR values
+#### Uncertain values from a label photo
 
-- OCR-derived nutrition values that do not satisfy Q1's confidence/validation rules are marked as uncertain.
+*Revised December 1, 2026: confirmation by the user replaces a confidence rule, because the selected extraction model reports no per-field confidence ([#16](https://github.com/suyeon240park/ECE444-Group20/issues/16#issuecomment-6072923186)).*
+
+- Every nutrition value read from a label photo is marked as uncertain until the user confirms it.
+- Before any value is used, the user sees the values that were read and can confirm them, correct one, or retake the photo.
 - Uncertain values are not used for nutrient explanations or whole-package calculations.
 - The user is offered a **Retake photo** action.
-- If a value still cannot be read sufficiently after another image, it is shown as **"Not available"** rather than guessed, inferred, or set to zero.
-- OCR accuracy and validation requirements are defined by Q1.
+- A value that cannot be read is shown as **"Not available"** rather than guessed, inferred, or set to zero.
+- Extraction accuracy and validation requirements are defined by Q1.
 
 #### Package quantity and F2
 
@@ -630,13 +641,13 @@ A field is correct when its extracted semantic value matches the manually verifi
 #### Target
 
 - At least **95% aggregate field-level accuracy** across the benchmark set.
-- **100% safe-use compliance for critical multiplier fields:** an OCR-derived serving-size metric value or printed servings-per-package value must not be used in F2 unless:
-  - it satisfies the team's validated confidence rule; and
-  - when the UI requires confirmation under that rule, the user confirms it before use.
-- Any field that falls below the configured confidence threshold is presented as uncertain and is not used as verified nutrition information.
+- **100% safe-use compliance for critical multiplier fields:** a serving-size metric value or printed servings-per-package value read from a label photo must not be used in F2 until the user has confirmed it.
+- Every field read from a label photo is presented as uncertain and is not used as verified nutrition information until the user confirms it.
 - If the Nutrition Facts table cannot be found, the application returns **"Table not found"** rather than silently producing partial verified-looking values.
 
-The 95% accuracy target and OCR confidence threshold are **provisional assumptions** until the first benchmark is run.
+The 95% accuracy target is a **provisional assumption** until the first complete benchmark run.
+
+*Revised December 1, 2026: the two rules above replace a confidence threshold. The selected extraction model reports no per-field confidence, so every value from a photo needs confirmation ([#16](https://github.com/suyeon240park/ECE444-Group20/issues/16#issuecomment-6072923186)).*
 
 #### Conditions
 
@@ -651,7 +662,7 @@ The 95% accuracy target and OCR confidence threshold are **provisional assumptio
 - The Nutrition Facts table is sufficiently in frame for a human reviewer to read.
 - At least 10 benchmark images contain mild real-world difficulty such as glare or a curved package surface.
 - Images that a human reviewer cannot read are excluded from the accuracy denominator and tracked separately as unsupported input.
-- The OCR confidence threshold is selected and documented **before** final benchmark results are evaluated.
+- The confirmation rule in the target is fixed **before** final benchmark results are evaluated; no confidence threshold is used.
 - Net package quantity is not part of this Nutrition Facts OCR benchmark; F1 supplies package metadata for F2 when available.
 
 #### Verification method
@@ -673,7 +684,7 @@ The 95% accuracy target and OCR confidence threshold are **provisional assumptio
 
 - A missing printed field is not counted as an OCR failure.
 - A compound serving-size statement is scored as separate atomic values.
-- Low-confidence values are never silently converted into zero or treated as verified.
+- Unconfirmed values are never silently converted into zero or treated as verified.
 - A high aggregate score cannot override the safe-use rule for critical serving fields.
 
 ---
