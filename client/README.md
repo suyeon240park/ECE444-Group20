@@ -52,10 +52,11 @@ Resolution order, implemented in `src/api.ts`:
 
 ```
 npm run typecheck    # tsc --noEmit
+npm test             # unit tests (tests/), Node 22.6 or newer
 npm run build:web    # static web build into dist/
 ```
 
-CI runs both on every pull request.
+CI runs all three on every pull request.
 
 ## Results page
 
@@ -72,6 +73,13 @@ the ones not in the reviewed database yet. Tapping a checked ingredient opens it
 links and the last-reviewed date, plus the reason, category and each authority's position for a
 flagged one. Going back returns to the same place on the results page.
 
+
+## Going back
+
+Every screen but the scan screen has a Back button; Android's Back and the browser's Back do the
+same. The open screens are a stack (`src/navigation.ts`). Loading screens and the photo steps are
+dropped once the results open, so Back from the results goes to the scan screen. Leaving edited
+photo values asks first.
 
 ## Loading, partial-data and error states
 
@@ -112,6 +120,8 @@ client/
 │   ├── productResult.ts types of the product contract and the analysis response
 
 │   ├── ingredientView.ts labels and helpers for showing the ingredient result
+│   ├── navigation.ts    the stack of open screens and its rules
+│   ├── useBrowserHistory.ts the browser's Back button on the web
 │   ├── format.ts        formatDate() and joinWords() for text shown to people
 │   ├── components/      shared pieces: Section, StatusCard (loading, error, notice), nutrition tables, explanations, ingredients, source links
 
