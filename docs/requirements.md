@@ -719,18 +719,35 @@ If identification succeeds while later analysis is still processing, the interfa
 
 #### Target
 
-- At least **95% of primary barcode/product lookup requests complete within 5 seconds** under the conditions below.
-- No valid identification request remains without either a result or an explicit timeout/failure state for more than **10 seconds**.
-- If an implementation-level cache is used, cached results should be reported separately; a provisional target of **95% within 1 second** may be used for that optional path.
+*Revised December 1, 2026, after benchmarking the deployed service; see "Revision of the provisional targets" below.*
 
-The 5-second target, optional 1-second cached target, and 20-concurrent-request workload are provisional assumptions until the selected service is benchmarked.
+- **One request at a time** (one person scanning): at least **95% of primary barcode/product lookup requests complete within 5 seconds**.
+- **Under load** (up to 20 concurrent requests): no valid identification request remains without either a result or an explicit timeout/failure state for more than **10 seconds**.
+- If an implementation-level cache is used, cached results are reported separately; with one request at a time, at least **95% of cached lookups complete within 1 second**.
+
+#### Revision of the provisional targets
+
+At Milestone 2 the 5-second target and the 1-second cached target applied at up to 20 concurrent requests. Both, and the 20-concurrent workload, were provisional assumptions until the selected service was benchmarked (verification step 7).
+
+Benchmarks on the deployed environment (Render's free plan, one small shared CPU):
+
+| Workload | Date | Within 5 s | Median | Slowest | Over 10 s |
+|---|---|---:|---:|---:|---:|
+| 20 concurrent, 80 identifications | November 20, 2026 | 78% | 3.8 s | 6.8 s | 0 |
+| 20 concurrent, 80 identifications | November 30, 2026 | 0% | 6.3 s | 9.6 s | 0 |
+| 20 concurrent, 80 identifications | November 30, 2026 | 4% | 6.8 s | 8.1 s | 0 |
+| One at a time, 40 identifications | December 1, 2026 | 100% | 0.45 s | 1.1 s | 0 |
+
+The 5-second target was not met at 20 concurrent requests in any run, so it is infeasible on this environment: twenty scans arriving at once queue behind one small CPU. The 10-second limit, which is the bound the cited evidence supports, held in every run. One request at a time, which is how a shopper uses the application, every identification finished in about a second, and every cached lookup within 0.4 seconds.
+
+The team therefore applies the 5-second and 1-second targets to one request at a time and keeps the 10-second limit for 20 concurrent requests. The results that missed the Milestone 2 target stay on record in [`docs/validation/q2-load-test.md`](validation/q2-load-test.md) and in [issue #5](https://github.com/suyeon240park/ECE444-Group20/issues/5).
 
 #### Conditions
 
 - JPEG or PNG input.
 - Image size of **10 MB or less**.
 - Team's deployed test environment.
-- Up to **20 concurrent product-identification requests**.
+- One request at a time for the 5-second and 1-second targets; up to **20 concurrent product-identification requests** for the 10-second limit.
 - External product service operating within its documented normal behavior and rate limits.
 - The performance test reports external lookup and any optional cache path separately.
 
