@@ -129,13 +129,17 @@ export default function App() {
   }, [view.kind]);
 
 
-  useEffect(() => {
+  // The first request after a quiet period wakes the server (#87); scanning waits for it.
+  function checkBackend() {
+    setBackend({ kind: 'loading' });
     fetchHealth()
       .then((health) => setBackend({ kind: 'ok', health }))
       .catch((error: unknown) =>
         setBackend({ kind: 'error', message: error instanceof Error ? error.message : String(error) }),
       );
-  }, []);
+  }
+
+  useEffect(checkBackend, []);
 
   const resultsView = view.kind === 'results' || view.kind === 'ingredient' ? view : null;
   const ingredient =
@@ -159,13 +163,37 @@ export default function App() {
         <View style={styles.header}>
           <Text style={styles.title}>What's in My Food?</Text>
           {view.kind === 'scan' ? (
-            <Text style={styles.subtitle}>Scan a product's barcode to see what's in it.</Text>
+            <Text style={styles.subtitle}>
+              Scan a packaged food's barcode to see its nutrition and ingredients, explained in
+              plain language.
+            </Text>
           ) : null}
         </View>
 
+        {view.kind === 'scan' && backend.kind === 'loading' && (
+          <StatusCard
+            kind="loading"
+            message="Connecting to the server…"
+            slowMessage="Waking the server up. After a quiet period this takes up to a minute; you can scan as soon as it's ready."
+          />
+        )}
+
+        {view.kind === 'scan' && backend.kind === 'error' && (
+          <StatusCard
+            kind="error"
+            title="Can't reach the server"
+            message="Check your internet connection, then try again."
+            actions={[{ label: 'Try again', onPress: checkBackend, primary: true }]}
+          />
+        )}
+
         {view.kind === 'scan' && (
           <View style={styles.card}>
-            <BarcodeScreen onBarcode={(barcode) => void openResults(barcode)} />
+            <BarcodeScreen
+              ready={backend.kind === 'ok'}
+              onBarcode={(barcode) => void openResults(barcode)}
+              onPhotoInstead={() => openLabelPhoto(null, null)}
+            />
           </View>
         )}
 

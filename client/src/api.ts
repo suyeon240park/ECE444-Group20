@@ -29,10 +29,22 @@ export type HealthResponse = {
   commit: string;
 };
 
+/**
+ * A sleeping staging backend takes 20 to 40 s to wake (docs/deployment.md), so the
+ * first health check waits well past that before it gives up.
+ */
+const HEALTH_TIMEOUT_MS = 90_000;
+
 export async function fetchHealth(): Promise<HealthResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/health`);
-  if (!response.ok) {
-    throw new Error(`Backend returned ${response.status}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/health`, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`Backend returned ${response.status}`);
+    }
+    return (await response.json()) as HealthResponse;
+  } finally {
+    clearTimeout(timer);
   }
-  return (await response.json()) as HealthResponse;
 }
