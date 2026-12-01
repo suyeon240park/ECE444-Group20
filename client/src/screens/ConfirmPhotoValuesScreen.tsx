@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
@@ -25,6 +25,9 @@ type Props = {
   /** Called with the re-analyzed result once the confirmed values are sent. */
   onAnalyzed: (analysis: AnalysisResult) => void;
   onRetake: () => void;
+  /** Leave without using the photo: back to the results page or the scanner. */
+  onCancel?: () => void;
+  cancelLabel?: string;
   /** Sends the confirmed values; replaced in previews and tests. */
   submit?: (request: ConfirmationRequest) => Promise<ConfirmOutcome>;
 };
@@ -41,8 +44,20 @@ export default function ConfirmPhotoValuesScreen({
   reading,
   onAnalyzed,
   onRetake,
+  onCancel,
+  cancelLabel = 'Cancel',
   submit = confirmPhotoValues,
 }: Props) {
+  const leave = onCancel ? (
+    <Pressable
+      accessibilityRole="button"
+      style={[styles.button, styles.buttonSecondary]}
+      onPress={onCancel}
+    >
+      <Text style={styles.buttonSecondaryText}>{cancelLabel}</Text>
+    </Pressable>
+  ) : null;
+
   if (reading.status === 'not_found') {
     return (
       <View style={styles.container}>
@@ -51,6 +66,7 @@ export default function ConfirmPhotoValuesScreen({
         <Pressable style={[styles.button, styles.buttonPrimary]} onPress={onRetake}>
           <Text style={styles.buttonPrimaryText}>Retake photo</Text>
         </Pressable>
+        {leave}
       </View>
     );
   }
@@ -60,6 +76,7 @@ export default function ConfirmPhotoValuesScreen({
       onAnalyzed={onAnalyzed}
       onRetake={onRetake}
       submit={submit}
+      leave={leave}
     />
   );
 }
@@ -69,11 +86,14 @@ function ConfirmForm({
   onAnalyzed,
   onRetake,
   submit,
+  leave,
 }: {
   result: ProductResult;
   onAnalyzed: (analysis: AnalysisResult) => void;
   onRetake: () => void;
   submit: (request: ConfirmationRequest) => Promise<ConfirmOutcome>;
+  /** The button that leaves without using the photo, when the screen was given one. */
+  leave: ReactNode;
 }) {
   const [fields, setFields] = useState<Field[]>(() => buildFields(result));
   const [sending, setSending] = useState(false);
@@ -158,6 +178,7 @@ function ConfirmForm({
         </Pressable>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {leave}
     </View>
   );
 }

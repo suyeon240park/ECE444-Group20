@@ -129,13 +129,17 @@ export default function App() {
   }, [view.kind]);
 
 
-  useEffect(() => {
+  // The first request after a quiet period wakes the server (#87); scanning waits for it.
+  function checkBackend() {
+    setBackend({ kind: 'loading' });
     fetchHealth()
       .then((health) => setBackend({ kind: 'ok', health }))
       .catch((error: unknown) =>
         setBackend({ kind: 'error', message: error instanceof Error ? error.message : String(error) }),
       );
-  }, []);
+  }
+
+  useEffect(checkBackend, []);
 
   const resultsView = view.kind === 'results' || view.kind === 'ingredient' ? view : null;
   const ingredient =
@@ -159,13 +163,37 @@ export default function App() {
         <View style={styles.header}>
           <Text style={styles.title}>What's in My Food?</Text>
           {view.kind === 'scan' ? (
-            <Text style={styles.subtitle}>Scan a product's barcode to see what's in it.</Text>
+            <Text style={styles.subtitle}>
+              Scan a packaged food's barcode to see its nutrition and ingredients, explained in
+              plain language.
+            </Text>
           ) : null}
         </View>
 
+        {view.kind === 'scan' && backend.kind === 'loading' && (
+          <StatusCard
+            kind="loading"
+            message="Connecting to the server…"
+            slowMessage="Waking the server up. After a quiet period this takes up to a minute; you can scan as soon as it's ready."
+          />
+        )}
+
+        {view.kind === 'scan' && backend.kind === 'error' && (
+          <StatusCard
+            kind="error"
+            title="Can't reach the server"
+            message="Check your internet connection, then try again."
+            actions={[{ label: 'Try again', onPress: checkBackend, primary: true }]}
+          />
+        )}
+
         {view.kind === 'scan' && (
           <View style={styles.card}>
-            <BarcodeScreen onBarcode={(barcode) => void openResults(barcode)} />
+            <BarcodeScreen
+              ready={backend.kind === 'ok'}
+              onBarcode={(barcode) => void openResults(barcode)}
+              onPhotoInstead={() => openLabelPhoto(null, null)}
+            />
           </View>
         )}
 
@@ -191,6 +219,8 @@ export default function App() {
                 ? [
                     {
                       label: 'Photograph the Nutrition Facts',
+                      // No barcode is sent: with no product on screen, the photo gives the
+                      // nutrition-only result this screen offers.
                       onPress: () => openLabelPhoto(null, null),
                       primary: true,
                     },
@@ -225,6 +255,8 @@ export default function App() {
               reading={view.reading}
               onAnalyzed={(analysis) => setView({ kind: 'results', analysis })}
               onRetake={() => openLabelPhoto(view.barcode, view.back)}
+              onCancel={() => leaveLabelPhoto(view.back)}
+              cancelLabel={view.back ? 'Back to results' : 'Scan another product'}
             />
           </View>
         )}
@@ -240,7 +272,9 @@ export default function App() {
               onOpenIngredient={(id) => openIngredient(resultsView.analysis, id)}
 
               onRetry={
-                resultsView.analysis.product.barcode
+                // A result built from confirmed label values (its next_step is null) is not
+                // looked up again: that would throw the confirmed values away.
+                resultsView.analysis.product.barcode && resultsView.analysis.next_step
                   ? () => void openResults(resultsView.analysis.product.barcode as string)
                   : undefined
               }

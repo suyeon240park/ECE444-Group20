@@ -11,10 +11,26 @@ import type { PhotoReading } from './ConfirmPhotoValuesScreen';
 
 type Source = 'camera' | 'library';
 
+/** Failures of the photo itself. Anything else can be tried again with the same photo. */
+const PHOTO_PROBLEMS: readonly string[] = [
+  'heic_image',
+  'file_too_large',
+  'image_too_large',
+  'invalid_image',
+  'unsupported_media_type',
+  'missing_image',
+];
+
 type ScreenState =
   | { kind: 'idle' }
   | { kind: 'loading'; previewUri: string }
-  | { kind: 'failure'; previewUri: string | null; message: string };
+  | {
+      kind: 'failure';
+      previewUri: string | null;
+      message: string;
+      /** The photo to send again, when the failure was not about the photo. */
+      resend: PickedImage | null;
+    };
 
 type Props = {
   /** The barcode of a product the database found but could not complete; null for a nutrition-only photo. */
@@ -40,9 +56,9 @@ export default function LabelPhotoScreen({ barcode, onReading, onCancel, cancelL
   async function pick(source: Source) {
     lastSource.current = source;
     const request = ++latestRequest.current;
-    const showFailure = (message: string, previewUri: string | null = null) => {
+    const showFailure = (message: string) => {
       if (latestRequest.current === request) {
-        setState({ kind: 'failure', previewUri, message });
+        setState({ kind: 'failure', previewUri: null, message, resend: null });
       }
     };
 
@@ -75,6 +91,11 @@ export default function LabelPhotoScreen({ barcode, onReading, onCancel, cancelL
       file: asset.file,
     };
 
+    await send(image);
+  }
+
+  async function send(image: PickedImage) {
+    const request = ++latestRequest.current;
     setState({ kind: 'loading', previewUri: image.uri });
     const outcome = await readLabelPhoto(image, barcode);
     if (latestRequest.current !== request) {
@@ -83,8 +104,19 @@ export default function LabelPhotoScreen({ barcode, onReading, onCancel, cancelL
     if (outcome.kind === 'reading') {
       onReading(outcome.reading);
     } else {
-      showFailure(outcome.message, image.uri);
+      setState({
+        kind: 'failure',
+        previewUri: image.uri,
+        message: outcome.message,
+        resend: PHOTO_PROBLEMS.includes(outcome.code) ? null : image,
+      });
     }
+  }
+
+  /** Leaving is always possible; a reading still on its way is ignored when it arrives. */
+  function cancel() {
+    latestRequest.current += 1;
+    onCancel();
   }
 
   return (
@@ -128,12 +160,23 @@ export default function LabelPhotoScreen({ barcode, onReading, onCancel, cancelL
           kind="error"
           title="Couldn't read the label"
           message={state.message}
-          actions={[{ label: 'Try again', onPress: () => void pick(lastSource.current), primary: true }]}
+          actions={
+            state.resend
+              ? [
+                  {
+                    label: 'Try again',
+                    onPress: () => void send(state.resend as PickedImage),
+                    primary: true,
+                  },
+                  { label: 'Choose another photo', onPress: () => void pick(lastSource.current) },
+                ]
+              : [{ label: 'Try again', onPress: () => void pick(lastSource.current), primary: true }]
+          }
         />
       )}
 
       <View style={styles.buttons}>
-        <ActionButton label={cancelLabel} onPress={onCancel} disabled={busy} />
+        <ActionButton label={cancelLabel} onPress={cancel} disabled={false} />
       </View>
     </View>
   );

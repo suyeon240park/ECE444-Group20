@@ -62,7 +62,9 @@ When the food database is missing a product's nutrition, or doesn't have the pro
 2. Click **Scan live** and hold the barcode up to the webcam, or click **Upload photo** (**Take photo** on a phone) and choose a clear photo of the barcode.
 3. The results page opens. **Scan another product** goes back to the scanner.
 
-To try it without a product, scan the barcode in [docs/images/test-barcode.png](docs/images/test-barcode.png) (the same ketchup).
+![The scan screen: Upload photo and Scan live buttons, and three sample products](docs/images/scan-screen.png)
+
+To try it without a product, tap one of the sample products under the buttons, or scan the barcode in [docs/images/test-barcode.png](docs/images/test-barcode.png) (Heinz ketchup). If the photo has no readable barcode, the app offers **Photograph the Nutrition Facts** instead. After a quiet period the server takes up to a minute to wake; the scan screen says so and the buttons wait for it.
 
 ## Quick start
 
@@ -151,6 +153,7 @@ cd client && npm run typecheck && npm run build:web
 | M3: First sprint | Done. See [docs/M3-sprint-1-report.pdf](docs/M3-sprint-1-report.pdf) |
 | M4: Second sprint | Done: scan to results page, nutrition, explanations, ingredients, staging |
 | Sprint 3 (October 24 – November 20) | Done: Nutrition Facts photo path (#63), Q1 extraction accuracy benchmark (#18), Q2 load test (#68), Q3 readability check (#70) and usability test plan (#69), UI polish (#73), smoke test and demo checklist (#72), final deployment (#77) |
+| M6: Beta release and final presentation | Deployed for peer evaluation, December 1–8, 2026 |
 
 ## What the app does
 

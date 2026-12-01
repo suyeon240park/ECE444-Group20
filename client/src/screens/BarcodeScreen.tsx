@@ -55,16 +55,33 @@ function toState(previewUri: string | null, outcome: BarcodeResult): ScreenState
   return { kind: 'failure', previewUri, code: outcome.code, message: outcome.message };
 }
 
+/** Failures that mean the photo or the camera showed no readable barcode. */
+const NO_BARCODE_CODES: readonly BarcodeErrorCode[] = ['no_barcode_found', 'live_timeout'];
+
+/**
+ * Real products with complete Open Food Facts records, for someone with no packaged food
+ * at hand (#87). Each opens the same lookup as a scanned barcode.
+ */
+const SAMPLES: readonly { label: string; barcode: string }[] = [
+  { label: 'Tomato ketchup', barcode: '0013000006408' },
+  { label: 'Multi-grain cereal', barcode: '065633132832' },
+  { label: 'Tomato soup', barcode: '063211000115' },
+];
+
 type Props = {
   /** Called once with the barcode when one is read; the results page opens from it (#41). */
   onBarcode?: (barcode: string) => void;
+  /** Opens the Nutrition Facts photo path, offered when no barcode can be read (F1, #87). */
+  onPhotoInstead?: () => void;
+  /** False while the server is still waking or cannot be reached; scanning waits for it. */
+  ready?: boolean;
 };
 
 /**
  * Take or upload a photo of a product, send it to the backend, show the barcode found.
  * On the web, a webcam mode keeps scanning until it reads one.
  */
-export default function BarcodeScreen({ onBarcode }: Props) {
+export default function BarcodeScreen({ onBarcode, onPhotoInstead, ready = true }: Props) {
   const [state, setState] = useState<ScreenState>({ kind: 'idle' });
   // Only the latest request may update the screen; older ones, and ones that finish
   // after the screen is gone, are ignored.
@@ -86,6 +103,7 @@ export default function BarcodeScreen({ onBarcode }: Props) {
   }, [state]);
 
   const busy = state.kind === 'loading' || state.kind === 'live';
+  const waiting = busy || !ready;
   const liveSupported = isLiveScanSupported();
 
   function startLive() {
@@ -174,14 +192,40 @@ export default function BarcodeScreen({ onBarcode }: Props) {
       </Text>
 
       <View style={styles.buttons}>
-        <ActionButton label="Upload photo" onPress={() => pick('library')} disabled={busy} primary />
+        <ActionButton
+          label="Upload photo"
+          onPress={() => pick('library')}
+          disabled={waiting}
+          primary
+        />
         {liveSupported ? (
-          <ActionButton label="Scan live" onPress={startLive} disabled={busy} />
+          <ActionButton label="Scan live" onPress={startLive} disabled={waiting} />
         ) : (
           // Phones in Expo Go, and web pages that cannot open a webcam, take one photo instead.
-          <ActionButton label="Take photo" onPress={() => pick('camera')} disabled={busy} />
+          <ActionButton label="Take photo" onPress={() => pick('camera')} disabled={waiting} />
         )}
       </View>
+
+      {onBarcode && !busy ? (
+        <View style={styles.samples}>
+          <Text style={styles.samplesLabel}>No product nearby? Try a sample:</Text>
+          <View style={styles.sampleRow}>
+            {SAMPLES.map((sample) => (
+              <Pressable
+                key={sample.barcode}
+                accessibilityRole="button"
+                accessibilityLabel={`Try the sample product: ${sample.label}`}
+                accessibilityState={{ disabled: !ready }}
+                onPress={() => onBarcode(sample.barcode)}
+                disabled={!ready}
+                style={({ pressed }) => [styles.sample, (pressed || !ready) && styles.buttonDim]}
+              >
+                <Text style={styles.sampleText}>{sample.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       {state.kind === 'live' && (
         <LiveScanner onResult={(outcome) => onLiveResult(state.request, outcome)} onStop={stopLive} />
@@ -215,7 +259,13 @@ export default function BarcodeScreen({ onBarcode }: Props) {
               : "Couldn't read a barcode"
           }
           message={state.message}
-          actions={[{ label: 'Try again', onPress: tryAgain, primary: true }]}
+          actions={[
+            { label: 'Try again', onPress: tryAgain, primary: true },
+            // F1: when no barcode is detected, offer to read the Nutrition Facts table instead.
+            ...(onPhotoInstead && NO_BARCODE_CODES.includes(state.code)
+              ? [{ label: 'Photograph the Nutrition Facts', onPress: onPhotoInstead }]
+              : []),
+          ]}
         />
       )}
     </View>
@@ -266,6 +316,18 @@ const styles = StyleSheet.create({
   buttonDim: { opacity: 0.6 },
   buttonPrimaryText: { color: '#fff', fontWeight: '600' },
   buttonSecondaryText: { color: '#1b7f3b', fontWeight: '600' },
+  samples: { gap: 8 },
+  samplesLabel: { color: '#555', fontSize: 13 },
+  sampleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sample: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#c9d6cc',
+    backgroundColor: '#f1faf3',
+  },
+  sampleText: { color: '#1b7f3b', fontSize: 13, fontWeight: '600' },
   preview: {
     height: 220,
     borderRadius: 8,
