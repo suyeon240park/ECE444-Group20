@@ -118,8 +118,8 @@ Copy each `.env.example` to `.env` in the same folder. The defaults work for loc
 | Variable | Default | What it does |
 |---|---|---|
 | `GEMINI_API_KEY` | empty | Key for reading Nutrition Facts photos. Without it, the photo endpoints answer 503 and the rest of the app works. |
-| `VISION_MODEL` | `gemini-3.5-flash` | Vision model for label photos. `VISION_FALLBACK_MODELS` lists the ones tried when it is overloaded. |
-| `VISION_TIMEOUT_SECONDS` | `60` | How long to wait for the vision model. |
+| `VISION_MODEL` | `gemini-3.5-flash` | Vision model for label photos. `VISION_FALLBACK_MODELS` lists the ones tried when it is overloaded or does not answer in time. |
+| `VISION_TIMEOUT_SECONDS` | `25` in the app | How long to wait for one vision model before trying the next. The benchmark script waits 60 s. |
 | `CORS_ORIGINS` | `*` | Comma-separated origins allowed to call the API. |
 | `OFF_BASE_URL`, `OFF_USER_AGENT`, `OFF_TIMEOUT_SECONDS` | Open Food Facts defaults | Product database settings. |
 | `PRODUCT_CACHE_TTL_SECONDS` | `86400` | How long found products stay cached (Open Food Facts allows 15 reads per minute). |

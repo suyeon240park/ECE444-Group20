@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from dataclasses import replace
 
 from flask import Flask
 from flask_cors import CORS
@@ -91,18 +92,27 @@ def build_nutrient_content() -> NutrientContent | None:
         return None
 
 
+# How long the app waits for one vision model before it tries the next one, unless
+# VISION_TIMEOUT_SECONDS says otherwise (#91). A reading normally takes under 10 s. With
+# the primary model and two fallbacks the longest wait is 75 s, inside the 90 s the
+# client waits (client/src/labelPhoto.ts). The benchmark keeps VisionConfig's 60 s.
+APP_VISION_TIMEOUT_SECONDS = 25
+
+
 def build_label_reader() -> LabelReader:
     """Wire the vision model from GEMINI_API_KEY / VISION_MODEL (#42).
 
     Without a key the reader answers 503, so the rest of the app still runs.
     VISION_FALLBACK_MODELS (comma-separated; empty disables) are tried when
-    VISION_MODEL fails. Stored in ``app.extensions["label_reader"]``, which tests
-    replace with a fake.
+    VISION_MODEL fails or does not answer in time. Stored in
+    ``app.extensions["label_reader"]``, which tests replace with a fake.
     """
     try:
         config = VisionConfig.from_env()
     except LabelExtractionError:
         return LabelReader(None)
+    if not os.getenv("VISION_TIMEOUT_SECONDS", "").strip():
+        config = replace(config, timeout_seconds=APP_VISION_TIMEOUT_SECONDS)
     fallbacks = os.getenv("VISION_FALLBACK_MODELS", DEFAULT_FALLBACK_MODELS)
     return LabelReader(config, fallback_models=parse_models(fallbacks, config.model))
 
