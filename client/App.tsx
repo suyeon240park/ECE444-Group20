@@ -219,6 +219,8 @@ export default function App() {
                 ? [
                     {
                       label: 'Photograph the Nutrition Facts',
+                      // No barcode is sent: with no product on screen, the photo gives the
+                      // nutrition-only result this screen offers.
                       onPress: () => openLabelPhoto(null, null),
                       primary: true,
                     },
@@ -253,6 +255,8 @@ export default function App() {
               reading={view.reading}
               onAnalyzed={(analysis) => setView({ kind: 'results', analysis })}
               onRetake={() => openLabelPhoto(view.barcode, view.back)}
+              onCancel={() => leaveLabelPhoto(view.back)}
+              cancelLabel={view.back ? 'Back to results' : 'Scan another product'}
             />
           </View>
         )}
@@ -268,7 +272,9 @@ export default function App() {
               onOpenIngredient={(id) => openIngredient(resultsView.analysis, id)}
 
               onRetry={
-                resultsView.analysis.product.barcode
+                // A result built from confirmed label values (its next_step is null) is not
+                // looked up again: that would throw the confirmed values away.
+                resultsView.analysis.product.barcode && resultsView.analysis.next_step
                   ? () => void openResults(resultsView.analysis.product.barcode as string)
                   : undefined
               }

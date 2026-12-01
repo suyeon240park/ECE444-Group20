@@ -63,8 +63,11 @@ export async function readLabelPhoto(
       signal: controller.signal,
     });
     const body: unknown = await response.json().catch(() => null);
-    if (response.ok && body && typeof body === 'object') {
-      return { kind: 'reading', reading: { status: 'found', result: body as AnalysisResult } };
+    if (response.ok) {
+      if (body && typeof body === 'object' && 'product' in body && 'result' in body) {
+        return { kind: 'reading', reading: { status: 'found', result: body as AnalysisResult } };
+      }
+      return failure('unexpected_response');
     }
     const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
     if (code === 'nutrition_table_not_found') {
