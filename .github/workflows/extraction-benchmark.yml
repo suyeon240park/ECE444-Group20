@@ -1,28 +1,19 @@
 name: Extraction benchmark
 
-# Q1 verification step 6 (#18): run the Nutrition Facts benchmark on every change that
-# can alter what the extraction reads, and fail below the 95% accuracy target or if a
-# critical serving value could be used before the user confirms it.
+# Run the Nutrition Facts benchmark (#18) by hand: Actions, Extraction benchmark, Run
+# workflow. It does not start on pull requests: a full run takes up to 45 minutes and
+# uses up the vision model's free daily quota.
 #
 # It calls the Gemini API with the repository secret GEMINI_API_KEY (Settings, Secrets
 # and variables, Actions). Without the secret it passes with a warning, like the deploy
 # job in ci.yml, so forks and fresh clones are not blocked. See backend/scripts/README.md.
 
 on:
-  pull_request:
-    paths:
-      - backend/app/services/label_extraction.py
-      - backend/app/services/label_reading.py
-      - backend/app/services/package_nutrition.py
-      - backend/app/models/product.py
-      - backend/scripts/label_benchmark.py
-      - tests/fixtures/nutrition_labels/**
-      - .github/workflows/extraction-benchmark.yml
   workflow_dispatch:
 
 jobs:
   benchmark:
-    name: Benchmark (Q1)
+    name: Benchmark
     runs-on: ubuntu-latest
     # Free-tier rate limits make the script wait 30 s between retries.
     timeout-minutes: 45

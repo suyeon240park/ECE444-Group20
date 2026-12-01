@@ -14,7 +14,7 @@ import responses
 import yaml
 from PIL import Image
 
-from app import create_app
+from app import APP_VISION_TIMEOUT_SECONDS, create_app
 from app.models.product import Certainty, Source
 from app.routes.nutrition_label import ERROR_CODES
 from app.services.label_extraction import (
@@ -414,13 +414,36 @@ def test_every_model_failing_is_502():
     assert extractor.models == ["test-model", "backup-a", "backup-b"]
 
 
-def test_timeout_is_not_retried_on_another_model():
-    """The user has already waited the full timeout; a second one would double it."""
+def test_a_model_that_times_out_is_followed_by_the_next_one():
+    """A hanging primary model must not take the fallbacks down with it (#91)."""
     extractor = FakeExtractor(errors={"test-model": LabelExtractionTimeout("slow")})
+    reader = LabelReader(CONFIG, extract=extractor, fallback_models=["backup-a", "backup-b"])
+
+    response = post_photo(client_with(reader))
+
+    assert response.status_code == 200
+    assert extractor.models == ["test-model", "backup-a"]
+
+
+def test_every_model_timing_out_is_504():
+    extractor = FakeExtractor(error=LabelExtractionTimeout("slow"))
+    reader = LabelReader(CONFIG, extract=extractor, fallback_models=["backup-a", "backup-b"])
+
+    assert_error(post_photo(client_with(reader)), 504, "upstream_timeout")
+    assert extractor.models == ["test-model", "backup-a", "backup-b"]
+
+
+def test_a_timeout_among_other_failures_is_504():
+    extractor = FakeExtractor(
+        errors={
+            "test-model": LabelExtractionTimeout("slow"),
+            "backup-a": LabelExtractionError("HTTP 503"),
+        }
+    )
     reader = LabelReader(CONFIG, extract=extractor, fallback_models=["backup-a"])
 
     assert_error(post_photo(client_with(reader)), 504, "upstream_timeout")
-    assert extractor.models == ["test-model"]
+    assert extractor.models == ["test-model", "backup-a"]
 
 
 def test_table_not_found_is_not_retried_on_another_model():
@@ -468,3 +491,22 @@ def test_empty_setting_disables_fallback(monkeypatch):
     monkeypatch.setenv("VISION_FALLBACK_MODELS", "")
 
     assert create_app({"TESTING": True}).extensions["label_reader"]._fallback_models == ()
+
+
+def test_app_waits_25_seconds_for_each_model_by_default(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("VISION_TIMEOUT_SECONDS", raising=False)
+    monkeypatch.delenv("VISION_FALLBACK_MODELS", raising=False)
+
+    reader = create_app({"TESTING": True}).extensions["label_reader"]
+
+    assert reader._config.timeout_seconds == APP_VISION_TIMEOUT_SECONDS == 25
+    # Every model hanging must still end before the client stops waiting (90 s).
+    assert (1 + len(reader._fallback_models)) * reader._config.timeout_seconds < 90
+
+
+def test_vision_timeout_setting_overrides_the_app_default(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("VISION_TIMEOUT_SECONDS", "40")
+
+    assert create_app({"TESTING": True}).extensions["label_reader"]._config.timeout_seconds == 40

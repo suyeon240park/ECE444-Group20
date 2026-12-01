@@ -121,9 +121,9 @@ Every value comes back `uncertain` because the model gives no per-value confiden
 | No Nutrition Facts table found, or too blurred | 422 | `nutrition_table_not_found` |
 | Vision model and every fallback model failed or replied with something unusable | 502 | `upstream_unavailable` |
 | `GEMINI_API_KEY` not set | 503 | `photo_reading_unavailable` |
-| Vision model did not answer within `VISION_TIMEOUT_SECONDS` | 504 | `upstream_timeout` |
+| No vision model answered, and at least one did not answer within `VISION_TIMEOUT_SECONDS` | 504 | `upstream_timeout` |
 
-When `VISION_MODEL` fails (overloaded, rate limited, retired), the models in `VISION_FALLBACK_MODELS` are tried in order, with no 30 s rate-limit wait. A timeout is not retried on another model.
+When `VISION_MODEL` fails (overloaded, rate limited, retired) or does not answer within `VISION_TIMEOUT_SECONDS`, the models in `VISION_FALLBACK_MODELS` are tried in order, with no 30 s rate-limit wait. The app waits 25 s for each model unless `VISION_TIMEOUT_SECONDS` is set, so three models answer or fail within 75 s, inside the 90 s the client waits.
 
 Unit tests replace the reader with a fake extractor, and the end-to-end tests replay recorded Gemini replies (`tests/fixtures/e2e/`), so CI makes no API calls.
 

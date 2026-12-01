@@ -46,9 +46,9 @@ JPEG_QUALITY = 85
 # them, so they are refused by name instead of failing as a generic invalid image.
 HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"}
 
-# Tried in order when VISION_MODEL is overloaded (503), rate limited (429) or retired
-# (404). Both read fixture photos 005, 007 and 008 correctly on Oct 14, while
-# gemini-3.5-flash was answering 503 "high demand" to image requests.
+# Tried in order when VISION_MODEL is overloaded (503), rate limited (429), retired
+# (404) or does not answer in time. Both read fixture photos 005, 007 and 008 correctly
+# on Oct 14, while gemini-3.5-flash was answering 503 "high demand" to image requests.
 DEFAULT_FALLBACK_MODELS = "gemini-3-flash-preview,gemini-3.5-flash-lite"
 
 PHOTO = Source.NUTRITION_LABEL_PHOTO
@@ -163,9 +163,9 @@ def to_contract(result: dict[str, Any]) -> LabelReading:
 class LabelReader:
     """Reads label photos with the vision model; ``config`` is None without an API key.
 
-    If ``config.model`` fails, each of ``fallback_models`` is tried in turn with the
-    same key. A timeout is not retried on another model: the user has already waited
-    ``timeout_seconds``.
+    If ``config.model`` fails or does not answer within ``config.timeout_seconds``, each
+    of ``fallback_models`` is tried in turn with the same key. The longest wait is
+    therefore ``timeout_seconds`` times the number of models.
     """
 
     def __init__(
@@ -204,20 +204,26 @@ class LabelReader:
         return to_contract(extraction.result)
 
     def _extract_with_fallback(self, photo: bytes, config: VisionConfig) -> Extraction:
+        timed_out = False
         for model in (config.model, *self._fallback_models):
             try:
                 extraction = self._extract(photo, "image/jpeg", replace(config, model=model))
             except LabelExtractionTimeout:
+                # A model that hangs is left for the next one (#91): on December 1 the
+                # primary model hung on every photo while both fallbacks answered in seconds.
                 logger.warning("Label photo extraction timed out on %s", model)
-                raise LabelReadingError(
-                    "upstream_timeout", "The label-reading service did not respond in time.", 504
-                ) from None
+                timed_out = True
+                continue
             except LabelExtractionError as error:
                 logger.warning("Label photo extraction failed on %s: %s", model, error)
                 continue
             if model != config.model:
                 logger.info("Label photo read by fallback model %s", model)
             return extraction
+        if timed_out:
+            raise LabelReadingError(
+                "upstream_timeout", "The label-reading service did not respond in time.", 504
+            )
         raise LabelReadingError(
             "upstream_unavailable",
             "The label-reading service is unavailable. Try again shortly.",
