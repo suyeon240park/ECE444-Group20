@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 
 import type { PickedImage } from '../barcode';
@@ -37,8 +37,8 @@ type Props = {
   barcode: string | null;
   /** Called with what the photo showed; the confirm screen (#39) opens from it. */
   onReading: (reading: PhotoReading) => void;
-  onCancel: () => void;
-  cancelLabel: string;
+  /** Leave for the scanner without using a photo. */
+  onScanAnother: () => void;
 };
 
 /**
@@ -46,12 +46,19 @@ type Props = {
  * product the database could not complete, or one it could not find (docs/api/analysis.md).
  * The photo leaves the device only after the person has seen where it goes.
  */
-export default function LabelPhotoScreen({ barcode, onReading, onCancel, cancelLabel }: Props) {
+export default function LabelPhotoScreen({ barcode, onReading, onScanAnother }: Props) {
   const [state, setState] = useState<ScreenState>({ kind: 'idle' });
   // Only the latest photo may change the screen.
   const latestRequest = useRef(0);
   const lastSource = useRef<Source>('library');
   const busy = state.kind === 'loading';
+
+  // Leaving is always possible; a reading still on its way is ignored when it arrives.
+  useEffect(() => {
+    return () => {
+      latestRequest.current += 1;
+    };
+  }, []);
 
   async function pick(source: Source) {
     lastSource.current = source;
@@ -113,12 +120,6 @@ export default function LabelPhotoScreen({ barcode, onReading, onCancel, cancelL
     }
   }
 
-  /** Leaving is always possible; a reading still on its way is ignored when it arrives. */
-  function cancel() {
-    latestRequest.current += 1;
-    onCancel();
-  }
-
   return (
     <View style={styles.container}>
       <Text style={styles.heading}>Photograph the Nutrition Facts</Text>
@@ -176,7 +177,7 @@ export default function LabelPhotoScreen({ barcode, onReading, onCancel, cancelL
       )}
 
       <View style={styles.buttons}>
-        <ActionButton label={cancelLabel} onPress={cancel} disabled={false} />
+        <ActionButton label="Scan another product" onPress={onScanAnother} disabled={false} />
       </View>
     </View>
   );

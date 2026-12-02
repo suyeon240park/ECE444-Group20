@@ -39,6 +39,7 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build:web
 
   # Staging (#22): after both jobs pass on main, tell Render to deploy exactly this

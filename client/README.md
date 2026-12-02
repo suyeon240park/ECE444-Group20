@@ -52,10 +52,11 @@ Resolution order, implemented in `src/api.ts`:
 
 ```
 npm run typecheck    # tsc --noEmit
+npm test             # unit tests (tests/), Node 22.6 or newer
 npm run build:web    # static web build into dist/
 ```
 
-CI runs both on every pull request.
+CI runs all three on every pull request.
 
 ## Results page
 
@@ -71,6 +72,36 @@ the ones not in the reviewed database yet. Tapping a checked ingredient opens it
 (`src/screens/IngredientDetailScreen.tsx`): what it is, why it is used, an explanation, source
 links and the last-reviewed date, plus the reason, category and each authority's position for a
 flagged one. Going back returns to the same place on the results page.
+
+
+## Past scans
+
+**Past scans** on the scan screen lists the last 50 results, newest first
+(`src/screens/HistoryScreen.tsx`). It works while the server is waking and with no connection.
+Opening one shows the saved result at once, with the date it was saved and **Look up again**. If
+that lookup fails, the saved result is still there. One result can be removed, or all of them
+cleared.
+
+- **What is saved:** every result that opened (a scan, or confirmed Nutrition Facts values), as
+  a full copy. Failed lookups, photos and `?preview=` mocks are not.
+- **Where:** on this device only (AsyncStorage on a phone, `localStorage` in a browser). Nothing
+  about past scans is sent to the server. Anyone using the same browser profile can see them.
+- **One entry per barcode:** scanning it again moves it to the top and updates it. Values
+  confirmed from a photo update the same entry. A nutrition-only result with no barcode is an
+  entry of its own.
+- **Confirmed values are not lost by accident:** a plain rescan keeps them (the entry moves up
+  but is not replaced), and **Look up again** warns first.
+- A storage failure never blocks a scan, and an entry that cannot be read is skipped.
+
+The logic is in `src/history.ts`, which takes the storage as an argument so
+`tests/history.test.ts` can test it in Node.
+
+## Going back
+
+Every screen but the scan screen has a Back button; Android's Back and the browser's Back do the
+same. The open screens are a stack (`src/navigation.ts`). Loading screens and the photo steps are
+dropped once the results open, so Back from the results goes to the scan screen. Leaving edited
+photo values asks first.
 
 
 ## Loading, partial-data and error states
@@ -112,15 +143,21 @@ client/
 │   ├── productResult.ts types of the product contract and the analysis response
 
 │   ├── ingredientView.ts labels and helpers for showing the ingredient result
-│   ├── format.ts        formatDate() and joinWords() for text shown to people
+│   ├── navigation.ts    the stack of open screens and its rules
+│   ├── useBrowserHistory.ts the browser's Back button on the web
+│   ├── format.ts        dates and joinWords() for text shown to people
+│   ├── history.ts       past scans: save, list, remove, clear; storage is passed in
+│   ├── historyStore.ts  the app's past scans, on AsyncStorage
 │   ├── components/      shared pieces: Section, StatusCard (loading, error, notice), nutrition tables, explanations, ingredients, source links
 
 │   ├── mocks/           mock analysis responses for the results page
 │   └── screens/
 │       ├── BarcodeScreen.tsx   take or upload a photo, show the barcode or the failure
+│       ├── HistoryScreen.tsx   the past scans saved on this device
 │       ├── ResultsScreen.tsx   the whole analysis for one product
 │       └── IngredientDetailScreen.tsx   one ingredient in detail
 
+├── tests/           unit tests (npm test); not part of the app or the typecheck
 ├── assets/          icons and splash images
 ├── app.json         Expo configuration (name, icons, web bundler, extra.apiBaseUrl)
 └── tsconfig.json    strict TypeScript, extends expo/tsconfig.base

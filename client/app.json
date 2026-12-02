@@ -29,7 +29,8 @@
           "cameraPermission": "What's in My Food? uses the camera to photograph product barcodes.",
           "photosPermission": "What's in My Food? reads the photo you choose so it can find the barcode."
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "apiBaseUrl": "http://localhost:5000"

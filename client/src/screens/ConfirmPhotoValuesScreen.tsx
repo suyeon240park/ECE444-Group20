@@ -25,9 +25,10 @@ type Props = {
   /** Called with the re-analyzed result once the confirmed values are sent. */
   onAnalyzed: (analysis: AnalysisResult) => void;
   onRetake: () => void;
-  /** Leave without using the photo: back to the results page or the scanner. */
-  onCancel?: () => void;
-  cancelLabel?: string;
+  /** Called when the person edits or confirms a value, so leaving can ask first. */
+  onTouched?: () => void;
+  /** Leave for the scanner without using the photo. */
+  onScanAnother?: () => void;
   /** Sends the confirmed values; replaced in previews and tests. */
   submit?: (request: ConfirmationRequest) => Promise<ConfirmOutcome>;
 };
@@ -44,17 +45,17 @@ export default function ConfirmPhotoValuesScreen({
   reading,
   onAnalyzed,
   onRetake,
-  onCancel,
-  cancelLabel = 'Cancel',
+  onTouched,
+  onScanAnother,
   submit = confirmPhotoValues,
 }: Props) {
-  const leave = onCancel ? (
+  const leave = onScanAnother ? (
     <Pressable
       accessibilityRole="button"
       style={[styles.button, styles.buttonSecondary]}
-      onPress={onCancel}
+      onPress={onScanAnother}
     >
-      <Text style={styles.buttonSecondaryText}>{cancelLabel}</Text>
+      <Text style={styles.buttonSecondaryText}>Scan another product</Text>
     </Pressable>
   ) : null;
 
@@ -75,6 +76,7 @@ export default function ConfirmPhotoValuesScreen({
       result={reading.result}
       onAnalyzed={onAnalyzed}
       onRetake={onRetake}
+      onTouched={onTouched}
       submit={submit}
       leave={leave}
     />
@@ -85,12 +87,14 @@ function ConfirmForm({
   result,
   onAnalyzed,
   onRetake,
+  onTouched,
   submit,
   leave,
 }: {
   result: ProductResult;
   onAnalyzed: (analysis: AnalysisResult) => void;
   onRetake: () => void;
+  onTouched?: () => void;
   submit: (request: ConfirmationRequest) => Promise<ConfirmOutcome>;
   /** The button that leaves without using the photo, when the screen was given one. */
   leave: ReactNode;
@@ -111,7 +115,8 @@ function ConfirmForm({
     }
   };
 
-  const update = (path: string, change: Partial<Field>) =>
+  const update = (path: string, change: Partial<Field>) => {
+    onTouched?.();
     setFields((current) =>
       current.map((field) =>
         field.path === path
@@ -120,6 +125,7 @@ function ConfirmForm({
           : field,
       ),
     );
+  };
 
   const confirmable = fields.filter(canConfirm);
   const allConfirmed = confirmable.length > 0 && confirmable.every((f) => f.confirmed);
@@ -153,9 +159,10 @@ function ConfirmForm({
 
       <Pressable
         style={[styles.button, styles.buttonSecondary]}
-        onPress={() =>
-          setFields((current) => current.map((f) => ({ ...f, confirmed: canConfirm(f) })))
-        }
+        onPress={() => {
+          onTouched?.();
+          setFields((current) => current.map((f) => ({ ...f, confirmed: canConfirm(f) })));
+        }}
       >
         <Text style={styles.buttonSecondaryText}>
           {allConfirmed ? 'All values confirmed' : 'Confirm all values I checked'}

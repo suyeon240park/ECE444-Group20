@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import Section from '../components/Section';
 import SourceLinks from '../components/SourceLinks';
@@ -8,8 +8,6 @@ import { AUTHORITY_LABELS, CATEGORY_LABELS, sourcesFor } from '../ingredientView
 
 type Props = {
   entry: IngredientEntry;
-  /** Go back to the results page. */
-  onBack: () => void;
 };
 
 /**
@@ -17,13 +15,11 @@ type Props = {
  * when the entry was last reviewed. A flagged ingredient also shows why it is flagged and what
  * each authority said, one position at a time. There is no safe/unsafe verdict.
  */
-export default function IngredientDetailScreen({ entry, onBack }: Props) {
+export default function IngredientDetailScreen({ entry }: Props) {
   const otherNames = [...entry.aliases, ...entry.e_numbers, ...entry.ins_numbers];
 
   return (
     <View style={styles.container}>
-      <BackButton onBack={onBack} />
-
       <Section
         title={entry.name}
         subtitle={otherNames.length > 0 ? `Also listed as: ${otherNames.join(', ')}` : undefined}
@@ -59,18 +55,6 @@ export default function IngredientDetailScreen({ entry, onBack }: Props) {
         </Section>
       ) : null}
     </View>
-  );
-}
-
-function BackButton({ onBack }: { onBack: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onBack}
-      style={({ pressed }) => [styles.button, pressed && styles.dim]}
-    >
-      <Text style={styles.buttonText}>‹ Back to results</Text>
-    </Pressable>
   );
 }
 
@@ -123,7 +107,6 @@ const styles = StyleSheet.create({
   body: { color: '#333', lineHeight: 20 },
   meta: { color: '#555', fontSize: 12 },
   reviewed: { color: '#555', fontSize: 12 },
-  dim: { opacity: 0.6 },
   statement: { gap: 8 },
   sourceBox: {
     gap: 4,
@@ -143,14 +126,4 @@ const styles = StyleSheet.create({
   flagCategory: { color: '#7a4b00', fontWeight: '600' },
   position: { gap: 4, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#e2e5e2' },
   authority: { fontWeight: '600', color: '#1a1a1a' },
-  button: {
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#1b7f3b',
-    backgroundColor: '#fff',
-    alignItems: 'center',
-  },
-  buttonText: { color: '#1b7f3b', fontWeight: '600' },
 });
