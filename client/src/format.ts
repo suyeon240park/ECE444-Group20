@@ -20,6 +20,14 @@ export function formatDate(iso: string): string {
   return match && month ? `${month} ${Number(match[3])}, ${match[1]}` : iso;
 }
 
+/** Like formatDate, but the day it was where the device is, not the UTC day. */
+export function formatLocalDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+}
+
 
 /** ["a", "b", "c"] as "a, b and c". */
 export function joinWords(words: string[]): string {

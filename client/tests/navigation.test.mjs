@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { entry, openResults, popTo, push, replace, showResults, top } from '../src/navigation.ts';
+import { entry, nearest, popTo, push, replace, showResults, top } from '../src/navigation.ts';
 
 const kinds = (stack) => stack.map((item) => item.screen.kind);
 const open = (stack, screen) => push(stack, top(stack).id, entry(screen));
@@ -73,6 +73,29 @@ test('the scroll position is kept for the way back', () => {
   let stack = open(home(), oldResults);
   const ingredient = entry({ kind: 'ingredient', analysis: OLD, ingredientId: 'salt' });
   stack = push(stack, top(stack).id, ingredient, 640);
-  assert.equal(openResults(stack).screen.analysis, OLD);
+  assert.equal(nearest(stack, 'results').screen.analysis, OLD);
   assert.equal(top(popTo(stack, 2)).scrollY, 640);
+});
+
+test('a past scan goes back to the list, then home', () => {
+  let stack = open(open(home(), { kind: 'history' }), oldResults);
+  assert.deepEqual(kinds(stack), ['scan', 'history', 'results']);
+  stack = popTo(stack, 2);
+  assert.equal(top(stack).screen.kind, 'history');
+  assert.equal(nearest(stack, 'results'), null);
+  assert.deepEqual(kinds(popTo(stack, 1)), ['scan']);
+});
+
+test('looking a past scan up again keeps the list to go back to', () => {
+  const saved = open(open(home(), { kind: 'history' }), oldResults);
+  const waiting = open(saved, loading);
+  assert.deepEqual(kinds(showResults(waiting, top(waiting).id, NEW)), ['scan', 'history', 'results']);
+  const failed = replace(waiting, top(waiting).id, entry(error));
+  assert.equal(top(popTo(failed, failed.length - 1)).screen.analysis, OLD);
+});
+
+test('confirming a photo for a past scan keeps the list to go back to', () => {
+  let stack = open(open(open(open(home(), { kind: 'history' }), oldResults), photo), confirm);
+  stack = showResults(stack, top(stack).id, NEW);
+  assert.deepEqual(kinds(stack), ['scan', 'history', 'results']);
 });

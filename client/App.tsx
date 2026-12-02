@@ -21,13 +21,16 @@ import {
 import { fetchAnalysis } from './src/analysisApi';
 import BackButton from './src/components/BackButton';
 import ConfirmDialog from './src/components/ConfirmDialog';
+import SavedResultBar from './src/components/SavedResultBar';
 import StatusCard from './src/components/StatusCard';
+import type { SaveReason } from './src/history';
+import { history } from './src/historyStore';
 
 import { findEntry } from './src/ingredientView';
 import { isMockName, MOCKS } from './src/mocks';
 import {
   entry,
-  openResults,
+  nearest,
   popTo,
   push,
   replace,
@@ -39,6 +42,7 @@ import {
 import type { AnalysisResult } from './src/productResult';
 import BarcodeScreen from './src/screens/BarcodeScreen';
 import ConfirmPhotoValuesScreen from './src/screens/ConfirmPhotoValuesScreen';
+import HistoryScreen from './src/screens/HistoryScreen';
 import IngredientDetailScreen from './src/screens/IngredientDetailScreen';
 import LabelPhotoScreen from './src/screens/LabelPhotoScreen';
 
@@ -77,6 +81,10 @@ export default function App() {
   const current = top(stack);
   const view = current.screen;
   const canGoBack = stack.length > 1;
+  // For answers that arrive later: is the screen that asked still the one on top?
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  const isOnTop = (id: number) => top(stackRef.current).id === id;
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
@@ -95,8 +103,8 @@ export default function App() {
     return next.id;
   }
 
-  async function lookUp(barcode: string) {
-    const loading: Screen = { kind: 'loading', barcode };
+  async function lookUp(barcode: string, reason: SaveReason = 'scan') {
+    const loading: Screen = { kind: 'loading', barcode, reason };
     let id: number;
     if (view.kind === 'error') {
       // Trying again: the error it answers is not a screen to go back to.
@@ -107,14 +115,26 @@ export default function App() {
       id = open(loading);
     }
     const outcome = await fetchAnalysis(barcode);
-    // Ignored if the person has gone back in the meantime.
+    // Ignored, and not saved, if the person has gone back in the meantime.
+    if (!isOnTop(id)) {
+      return;
+    }
+    if (outcome.kind === 'ok') {
+      void history.save(outcome.analysis, reason);
+    }
     setStack((now) =>
       outcome.kind === 'ok'
         ? showResults(now, id, outcome.analysis)
         : replace(
             now,
             id,
-            entry({ kind: 'error', barcode, code: outcome.code, message: outcome.message }),
+            entry({
+              kind: 'error',
+              barcode,
+              reason,
+              code: outcome.code,
+              message: outcome.message,
+            }),
           ),
     );
   }
@@ -173,9 +193,10 @@ export default function App() {
 
   useEffect(checkBackend, []);
 
-  // The results page stays mounted (hidden) under the screens opened from it, so its
-  // "Show N more" state is still there on the way back.
-  const results = openResults(stack);
+  // The results page and the list of past scans stay mounted (hidden) under the screens opened
+  // from them, so they are as they were on the way back.
+  const results = nearest(stack, 'results');
+  const pastScans = nearest(stack, 'history');
   const wide = view.kind === 'results' || view.kind === 'ingredient';
   const ingredient =
     view.kind === 'ingredient'
@@ -238,6 +259,17 @@ export default function App() {
                 ready={backend.kind === 'ok'}
                 onBarcode={(barcode) => void lookUp(barcode)}
                 onPhotoInstead={() => open({ kind: 'photo', barcode: null })}
+                onPastScans={() => open({ kind: 'history' })}
+              />
+            </View>
+          )}
+
+          {pastScans && (
+            <View key={pastScans.id} style={view.kind === 'history' ? undefined : styles.hidden}>
+              <HistoryScreen
+                history={history}
+                visible={view.kind === 'history'}
+                onOpen={(saved) => open({ kind: 'results', analysis: saved.analysis, saved })}
               />
             </View>
           )}
@@ -260,7 +292,11 @@ export default function App() {
               title="Couldn't get the product"
               message={view.message}
               actions={[
-                ...(PHOTO_INSTEAD.includes(view.code)
+                // Looking up a past scan again failed: the saved result is still there.
+                ...(view.reason === 'refresh'
+                  ? [{ label: 'Back to the saved result', onPress: goBack, primary: true }]
+                  : []),
+                ...(view.reason !== 'refresh' && PHOTO_INSTEAD.includes(view.code)
                   ? [
                       {
                         label: 'Photograph the Nutrition Facts',
@@ -273,8 +309,8 @@ export default function App() {
                   : []),
                 {
                   label: 'Try again',
-                  onPress: () => void lookUp(view.barcode),
-                  primary: !PHOTO_INSTEAD.includes(view.code),
+                  onPress: () => void lookUp(view.barcode, view.reason),
+                  primary: view.reason !== 'refresh' && !PHOTO_INSTEAD.includes(view.code),
                 },
                 { label: 'Scan another product', onPress: scanAnother },
               ]}
@@ -296,7 +332,12 @@ export default function App() {
               <ConfirmPhotoValuesScreen
                 key={current.id}
                 reading={view.reading}
-                onAnalyzed={(analysis) => setStack((now) => showResults(now, current.id, analysis))}
+                onAnalyzed={(analysis) => {
+                  if (isOnTop(current.id)) {
+                    void history.save(analysis, 'photo');
+                    setStack((now) => showResults(now, current.id, analysis));
+                  }
+                }}
                 onRetake={goBack}
                 onTouched={() => setTouchedId(current.id)}
                 onScanAnother={scanAnother}
@@ -305,7 +346,16 @@ export default function App() {
           )}
 
           {results && (
-            <View key={results.id} style={view.kind === 'results' ? undefined : styles.hidden}>
+            <View
+              key={results.id}
+              style={[styles.stacked, view.kind !== 'results' && styles.hidden]}
+            >
+              {results.screen.saved ? (
+                <SavedResultBar
+                  entry={results.screen.saved}
+                  onLookUpAgain={(barcode) => void lookUp(barcode, 'refresh')}
+                />
+              ) : null}
               <ResultsScreen
                 analysis={results.screen.analysis}
                 onScanAnother={scanAnother}
@@ -411,6 +461,7 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 520, gap: 20 },
   columnWide: { maxWidth: 760 },
 
+  stacked: { gap: 20 },
   hidden: { display: 'none' },
 
   header: { gap: 4, alignItems: 'center' },
