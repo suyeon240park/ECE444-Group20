@@ -1,9 +1,14 @@
 
 import { useEffect, useState } from 'react';
 
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, Text, View } from 'react-native';
+
+import { usePulse } from '../motion';
+import PressableScale from './PressableScale';
 
 type Action = { label: string; onPress: () => void; primary?: boolean };
+
+type Indicator = 'spinner' | 'pulse' | 'none';
 
 
 /** How long a lookup may wait before the card says it is taking longer than usual. */
@@ -15,6 +20,11 @@ type Props =
       message: string;
       /** Shown instead of `message` once the wait has gone on for a while. */
       slowMessage?: string;
+      /**
+       * What moves beside the text: the system spinner (default), a softly pulsing dot, or
+       * nothing, when something else on screen shows the wait.
+       */
+      indicator?: Indicator;
     }
   | {
       /** `error`: something failed. `notice`: partial data. `success`: a step worked. */
@@ -33,7 +43,13 @@ type Props =
  */
 export default function StatusCard(props: Props) {
   if (props.kind === 'loading') {
-    return <Loading message={props.message} slowMessage={props.slowMessage} />;
+    return (
+      <Loading
+        message={props.message}
+        slowMessage={props.slowMessage}
+        indicator={props.indicator ?? 'spinner'}
+      />
+    );
   }
   const tone = TONES[props.kind];
   return (
@@ -48,20 +64,19 @@ export default function StatusCard(props: Props) {
       {props.actions && props.actions.length > 0 ? (
         <View style={styles.buttons}>
           {props.actions.map((action) => (
-            <Pressable
+            <PressableScale
               key={action.label}
               accessibilityRole="button"
               onPress={action.onPress}
-              style={({ pressed }) => [
+              style={[
                 styles.button,
                 action.primary ? styles.buttonPrimary : styles.buttonSecondary,
-                pressed && styles.dim,
               ]}
             >
               <Text style={action.primary ? styles.buttonPrimaryText : styles.buttonSecondaryText}>
                 {action.label}
               </Text>
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
       ) : null}
@@ -71,7 +86,15 @@ export default function StatusCard(props: Props) {
 }
 
 
-function Loading({ message, slowMessage }: { message: string; slowMessage?: string }) {
+function Loading({
+  message,
+  slowMessage,
+  indicator,
+}: {
+  message: string;
+  slowMessage?: string;
+  indicator: Indicator;
+}) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!slowMessage) {
@@ -83,10 +106,17 @@ function Loading({ message, slowMessage }: { message: string; slowMessage?: stri
 
   return (
     <View style={styles.row} accessibilityLiveRegion="polite">
-      <ActivityIndicator />
+      {indicator === 'spinner' ? <ActivityIndicator /> : null}
+      {indicator === 'pulse' ? <PulseDot /> : null}
       <Text style={styles.status}>{slow && slowMessage ? slowMessage : message}</Text>
     </View>
   );
+}
+
+/** A dot that breathes while mounted; still under Reduce Motion. */
+function PulseDot() {
+  const opacity = usePulse();
+  return <Animated.View style={[styles.dot, { opacity }]} />;
 }
 
 const TONES = {
@@ -107,6 +137,7 @@ const TONES = {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   status: { color: '#555', flexShrink: 1 },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#8a948c' },
   card: { padding: 16, borderRadius: 8, borderWidth: 1, gap: 8 },
   title: { fontWeight: '600', color: '#1a1a1a' },
   message: { lineHeight: 20 },
@@ -120,8 +151,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
   },
-
-  dim: { opacity: 0.6 },
 
   buttonPrimary: { backgroundColor: '#1b7f3b', borderColor: '#1b7f3b' },
   buttonSecondary: { backgroundColor: '#fff', borderColor: '#1b7f3b' },

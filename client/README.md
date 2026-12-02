@@ -104,12 +104,63 @@ dropped once the results open, so Back from the results goes to the scan screen.
 photo values asks first.
 
 
+## Motion
+
+React Native's own `Animated`, moving mostly `transform` and `opacity` (native driver on phones).
+Buttons shrink slightly while pressed (`PressableScale`). A screen slides in a short way from the
+right, or from the left when going back, and only fades when it replaces another one, e.g. loading
+by results (`ScreenTransition`). The screen before it goes at once. Main actions give a light
+haptic tap on phones (`expo-haptics`), nothing on the web.
+
+While a product is looked up, grey placeholders in the shape of the results page breathe gently
+under the loading text (`Skeleton`); the results replace them as soon as they arrive. While a photo
+is checked, a thin line sweeps over it, or over the webcam (`ScanOverlay`). When a barcode is read,
+corner brackets close in with a small check for about 300 ms: it means "barcode read", nothing
+about the food. The lookup starts at once, so this never delays the result. The scan card rises in
+once on first launch, and "Connecting to the server…" has a pulsing dot.
+
+The results page starts with a pale green panel naming the product and brand (`ProductHeader`).
+When it opens, its cards fade and rise 12 px one after another, about 400 ms in all (`CardRise`);
+going back to it from an ingredient shows it as it was. In "What the numbers mean", one sentence
+above the first bar says what the bars show and gives Health Canada's rule (5% or less is a little,
+15% or more is a lot). Each %DV then has a line saying it in words, such as "22% of a day's value
+· a lot" (the words after the dot are the server's; between 5% and 15% there are none), and a
+0-100% bar in one neutral grey for every nutrient, filling once to its value (`DvBar`). Each
+bar stays empty until it first scrolls into view, then fills, about 70 ms after any other bar
+coming in with it; it never fills again, also not on the way back (`InViewport`). The
+bar is just the fill and an empty track; marks at 5% and 15%
+have a light edge so they show over the fill too, with "0", "5%", "15%" and "100%" under the bar,
+moved apart when a narrow screen would make them touch. A value over 100% fills the bar and gets a
+"177% ▸" marker. Screen readers skip the bars, since the text says everything.
+"Show N more" and each "Sources (N)" toggle
+fade their content in and out (`Reveal`); the height is never animated. A single source is shown
+without a toggle.
+
+In Past scans, the rows rise in one after another when the list opens, but not when going back to
+it from a saved result. Remove takes the entry out of storage at once while its row fades and
+slides a little, then the rows below close the gap, about 250 ms in all (`RemovableRow`; the
+height runs on the JavaScript side). If removing fails, the row comes back with the error. "Clear
+all" fades every row out together before the empty text shows. On the photo confirm screen, a
+value's check pops in and its row tints to the confirmed green in about 200 ms; "Confirm all
+values I checked" pops the newly confirmed ones 30 ms apart. The saved-result bar and its "Replace
+the values you confirmed?" warning fade into each other, and the confirm question's card settles
+in from slightly smaller.
+
+Reduce Motion is followed live on every platform: nothing moves, screens fade briefly, buttons
+dim instead of shrinking, placeholders and dots stay still, a photo gets a still frame instead
+of the line and brackets, results cards are simply there, bars are full at once and toggles open
+at once. Past scans simply appear and disappear, checks don't pop and rows tint at once. Motion never holds content back and never suggests a verdict. The numbers
+and rules are in `src/motionRules.ts`, tested in `tests/motion.test.mjs` and
+`tests/scanMotion.test.mjs`, `tests/resultsMotion.test.mjs` and `tests/listMotion.test.mjs`.
+
+
 ## Loading, partial-data and error states
 
 Every screen shows these the same way through `src/components/StatusCard.tsx`:
 
-- **Loading:** a spinner and a line saying what is happening. A product lookup that takes more
-  than 8 seconds says it is taking longer than usual (the request stops after 20 seconds).
+- **Loading:** a spinner, or placeholders for a product lookup, and a line saying what is
+  happening. A product lookup that takes more than 8 seconds says it is taking longer than usual
+  (the request stops after 20 seconds).
 - **Error:** a plain message and what to do next. A failed scan offers "Try again" (it repeats
   how the scan was started). A failed lookup offers "Try again" and "Scan another product".
 - **Partial data:** an amber notice on the results page lists what is missing and what is still
@@ -145,10 +196,13 @@ client/
 │   ├── ingredientView.ts labels and helpers for showing the ingredient result
 │   ├── navigation.ts    the stack of open screens and its rules
 │   ├── useBrowserHistory.ts the browser's Back button on the web
+│   ├── motionRules.ts   durations, distances and what Reduce Motion changes; no React Native
+│   ├── motion.ts        easings, useReducedMotion()
+│   ├── haptics.ts       light taps for main actions; haptics.web.ts does nothing
 │   ├── format.ts        dates and joinWords() for text shown to people
 │   ├── history.ts       past scans: save, list, remove, clear; storage is passed in
 │   ├── historyStore.ts  the app's past scans, on AsyncStorage
-│   ├── components/      shared pieces: Section, StatusCard (loading, error, notice), nutrition tables, explanations, ingredients, source links
+│   ├── components/      shared pieces: Section, StatusCard (loading, error, notice), PressableScale, ScreenTransition, nutrition tables, explanations, ingredients, source links
 
 │   ├── mocks/           mock analysis responses for the results page
 │   └── screens/

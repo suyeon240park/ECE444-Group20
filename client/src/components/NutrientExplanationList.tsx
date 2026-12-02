@@ -1,4 +1,7 @@
+import { Fragment, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
+
+import { dvMeaning, sourcesLayout } from '../motionRules';
 
 import type {
   ExplanationText,
@@ -6,15 +9,22 @@ import type {
   NutrientExplanationRow,
 } from '../nutrientExplanations';
 import { formatAmount } from '../packageNutrition';
+import DvBar, { DvBarIntro } from './DvBar';
+import PressableScale from './PressableScale';
+import Reveal from './Reveal';
 
 type Props = { result: NutrientExplanationResult };
 
 /**
  * Each nutrient with its per-serving %DV, Health Canada's "a little" / "a lot" reading,
- * and its sourced explanation (#37, F3). No overall score is shown.
+ * and its sourced explanation (#37, F3). Each %DV has a line saying it in words and a 0-100% bar
+ * in one neutral colour, with the "a lot" part shaded and numbered marks at 5% and 15%; one
+ * sentence above the first bar says what the bars show. No overall score is shown, and no colour
+ * says good or bad.
  */
 export default function NutrientExplanationList({ result }: Props) {
   const definition = result.daily_value_definition;
+  const firstBar = result.rows.findIndex((row) => row.daily_value !== null);
   return (
     <View style={styles.container}>
       {result.basis_note ? <Text style={styles.basisNote}>{result.basis_note}</Text> : null}
@@ -25,8 +35,11 @@ export default function NutrientExplanationList({ result }: Props) {
           <Sources text={definition} />
         </View>
       ) : null}
-      {result.rows.map((row) => (
-        <NutrientCard key={row.name} row={row} basisLabel={result.basis_label} />
+      {result.rows.map((row, index) => (
+        <Fragment key={row.name}>
+          {index === firstBar ? <DvBarIntro /> : null}
+          <NutrientCard row={row} basisLabel={result.basis_label} />
+        </Fragment>
       ))}
     </View>
   );
@@ -54,12 +67,10 @@ function NutrientCard({
       {dv ? (
         <View style={styles.dvBox}>
           <Text style={styles.dvPercent}>
-            {dv.display_percent}% of your daily value
-            {dv.label ? ` — ${dv.label}` : ''}
+            {dvMeaning(dv.display_percent, dv.interpretation_text)}
+            {dv.label ? <Text style={styles.dvOrigin}>{` — ${dv.label}`}</Text> : null}
           </Text>
-          {dv.interpretation_text ? (
-            <Text style={styles.dvDetail}>{dv.interpretation_text}</Text>
-          ) : null}
+          <DvBar percent={dv.display_percent} />
         </View>
       ) : null}
       {row.status === 'needs_confirmation' ? (
@@ -81,8 +92,15 @@ function Explanation({ text }: { text: ExplanationText }) {
   );
 }
 
+/** One source is shown as it is; several sit behind a "Sources (N)" toggle, closed at first. */
 function Sources({ text }: { text: ExplanationText }) {
-  return (
+  const [open, setOpen] = useState(false);
+  const count = text.sources.length;
+  const layout = sourcesLayout(count);
+  if (layout === 'none') {
+    return null;
+  }
+  const links = (
     <View style={styles.sources}>
       {text.sources.map((source) => (
         <Text
@@ -94,6 +112,31 @@ function Sources({ text }: { text: ExplanationText }) {
           Source: {source.publisher}, {source.title}
         </Text>
       ))}
+    </View>
+  );
+  if (layout === 'inline') {
+    return links;
+  }
+  return (
+    <View style={styles.sourcesGroup}>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={`Sources (${count})`}
+        accessibilityHint={open ? 'Hides the links' : 'Shows the links'}
+        accessibilityState={{ expanded: open }}
+        // The web reads only this one.
+        aria-expanded={open}
+        onPress={() => setOpen((value) => !value)}
+        hitSlop={8}
+        style={styles.sourcesToggle}
+      >
+        <Text style={styles.sourcesToggleText}>
+          Sources ({count}) {open ? '▴' : '▾'}
+        </Text>
+      </PressableScale>
+      <Reveal open={open} style={styles.sourcesOpen}>
+        {links}
+      </Reveal>
     </View>
   );
 }
@@ -117,11 +160,15 @@ const styles = StyleSheet.create({
   },
   dvBox: { gap: 2 },
   dvPercent: { color: '#1a1a1a', fontWeight: '500' },
-  dvDetail: { color: '#555', lineHeight: 20 },
+  dvOrigin: { color: '#555', fontWeight: '400' },
   warning: { color: '#7a4b00' },
   explanation: { gap: 2 },
   body: { color: '#333', lineHeight: 20 },
   sources: { gap: 2 },
+  sourcesGroup: { gap: 4, alignItems: 'flex-start' },
+  sourcesToggle: { paddingVertical: 4 },
+  sourcesOpen: { alignSelf: 'stretch' },
+  sourcesToggleText: { color: '#1b7f3b', fontSize: 12, fontWeight: '600' },
   link: { color: '#1b7f3b', fontSize: 12, textDecorationLine: 'underline' },
   muted: { color: '#777' },
 });

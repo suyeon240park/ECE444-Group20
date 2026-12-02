@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import type { PickedImage } from './barcode';
 import { failure } from './barcodeRules';
+import ScanOverlay from './components/ScanOverlay';
 import { runLiveScan, type LiveScannerProps } from './liveScan';
 
 /** Frames are shrunk to this width before upload; a barcode stays readable and the file small. */
@@ -88,14 +89,17 @@ export default function LiveScanner({ onResult, onStop }: LiveScannerProps) {
 
   return (
     <View style={styles.container}>
-      <video
-        ref={videoRef}
-        autoPlay
-        muted
-        playsInline
-        aria-label="Webcam preview"
-        style={{ width: '100%', height: 260, objectFit: 'cover', borderRadius: 8, background: '#000' }}
-      />
+      <View style={styles.video}>
+        <video
+          ref={videoRef}
+          autoPlay
+          muted
+          playsInline
+          aria-label="Webcam preview"
+          style={{ width: '100%', height: 260, objectFit: 'cover', display: 'block', background: '#000' }}
+        />
+        <ScanOverlay phase="checking" />
+      </View>
       <View style={styles.row} accessibilityLiveRegion="polite">
         <ActivityIndicator />
         <Text style={styles.status}>Hold the barcode up to the camera…</Text>
@@ -114,6 +118,7 @@ export default function LiveScanner({ onResult, onStop }: LiveScannerProps) {
 
 const styles = StyleSheet.create({
   container: { gap: 12 },
+  video: { height: 260, borderRadius: 8, overflow: 'hidden' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   status: { color: '#555' },
   stop: {

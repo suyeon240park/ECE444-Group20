@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -20,14 +20,19 @@ import {
 } from './src/api';
 import { fetchAnalysis } from './src/analysisApi';
 import BackButton from './src/components/BackButton';
+import { useViewportTracker, ViewportProvider } from './src/components/InViewport';
+import RiseIn from './src/components/RiseIn';
+import ResultsSkeleton from './src/components/Skeleton';
 import ConfirmDialog from './src/components/ConfirmDialog';
 import SavedResultBar from './src/components/SavedResultBar';
+import ScreenTransition from './src/components/ScreenTransition';
 import StatusCard from './src/components/StatusCard';
 import type { SaveReason } from './src/history';
 import { history } from './src/historyStore';
 
 import { findEntry } from './src/ingredientView';
 import { isMockName, MOCKS } from './src/mocks';
+import { playsResultsEntrance } from './src/motionRules';
 import {
   entry,
   nearest,
@@ -35,6 +40,7 @@ import {
   push,
   replace,
   showResults,
+  stackChange,
   top,
   type Screen,
   type Stack,
@@ -86,8 +92,18 @@ export default function App() {
   stackRef.current = stack;
   const isOnTop = (id: number) => top(stackRef.current).id === id;
 
+  // How the screen on top got there, for its entrance. Compared with the last stack drawn, so
+  // several changes at once count as one.
+  const drawnStack = useRef(stack);
+  const change = stackChange(drawnStack.current, stack);
+  useLayoutEffect(() => {
+    drawnStack.current = stack;
+  }, [stack]);
+
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
+  // Lets the %DV bars fill the first time they scroll into view.
+  const viewport = useViewportTracker(scrollRef);
 
   // The confirm screen whose values were edited; leaving it asks first.
   const [touchedId, setTouchedId] = useState<number | null>(null);
@@ -103,7 +119,25 @@ export default function App() {
     return next.id;
   }
 
-  async function lookUp(barcode: string, reason: SaveReason = 'scan') {
+  /**
+   * `holdMs`: the scan screen may stay this long to show the barcode was read. The lookup starts
+   * at once, and an answer that comes sooner opens at once.
+   */
+  async function lookUp(barcode: string, reason: SaveReason = 'scan', holdMs = 0) {
+    const answer = fetchAnalysis(barcode);
+    // Set when the answer came before the hold ended: the results then open at once.
+    let early: Awaited<typeof answer> | null = null;
+    if (holdMs > 0) {
+      const from = current.id;
+      early = await Promise.race([
+        answer,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), holdMs)),
+      ]);
+      // The person went elsewhere meanwhile: the answer is not shown or saved.
+      if (!isOnTop(from)) {
+        return;
+      }
+    }
     const loading: Screen = { kind: 'loading', barcode, reason };
     let id: number;
     if (view.kind === 'error') {
@@ -114,17 +148,22 @@ export default function App() {
     } else {
       id = open(loading);
     }
-    const outcome = await fetchAnalysis(barcode);
-    // Ignored, and not saved, if the person has gone back in the meantime.
-    if (!isOnTop(id)) {
-      return;
+    let outcome = early;
+    if (outcome === null) {
+      outcome = await answer;
+      // Ignored, and not saved, if the person has gone back in the meantime.
+      if (!isOnTop(id)) {
+        return;
+      }
     }
-    if (outcome.kind === 'ok') {
-      void history.save(outcome.analysis, reason);
+    const done = outcome;
+    if (done.kind === 'ok') {
+      void history.save(done.analysis, reason);
     }
+    // With an early answer, the loading screen opened above is replaced before it is drawn.
     setStack((now) =>
-      outcome.kind === 'ok'
-        ? showResults(now, id, outcome.analysis)
+      done.kind === 'ok'
+        ? showResults(now, id, done.analysis)
         : replace(
             now,
             id,
@@ -132,8 +171,8 @@ export default function App() {
               kind: 'error',
               barcode,
               reason,
-              code: outcome.code,
-              message: outcome.message,
+              code: done.code,
+              message: done.message,
             }),
           ),
     );
@@ -197,7 +236,8 @@ export default function App() {
   // from them, so they are as they were on the way back.
   const results = nearest(stack, 'results');
   const pastScans = nearest(stack, 'history');
-  const wide = view.kind === 'results' || view.kind === 'ingredient';
+  // Loading is as wide as the results whose shape it shows.
+  const wide = view.kind === 'results' || view.kind === 'ingredient' || view.kind === 'loading';
   const ingredient =
     view.kind === 'ingredient'
       ? findEntry(view.analysis.ingredients, view.ingredientId)
@@ -221,194 +261,213 @@ export default function App() {
         keyboardShouldPersistTaps="handled"
         onScroll={(event) => {
           scrollY.current = event.nativeEvent.contentOffset.y;
+          viewport.onScroll();
         }}
+        onLayout={viewport.onLayout}
+        onContentSizeChange={viewport.onContentSizeChange}
         scrollEventThrottle={16}
       >
-        <View style={[styles.column, wide && styles.columnWide]}>
+        <ViewportProvider tracker={viewport.tracker}>
+          <View style={[styles.column, wide && styles.columnWide]}>
 
-          <View style={styles.header}>
-            <Text style={styles.title}>What's in My Food?</Text>
-            {view.kind === 'scan' ? (
-              <Text style={styles.subtitle}>
-                Scan a packaged food's barcode to see its nutrition and ingredients, explained in
-                plain language.
-              </Text>
-            ) : null}
-          </View>
-
-          {view.kind === 'scan' && backend.kind === 'loading' && (
-            <StatusCard
-              kind="loading"
-              message="Connecting to the server…"
-              slowMessage="Waking the server up. After a quiet period this takes up to a minute; you can scan as soon as it's ready."
-            />
-          )}
-
-          {view.kind === 'scan' && backend.kind === 'error' && (
-            <StatusCard
-              kind="error"
-              title="Can't reach the server"
-              message="Check your internet connection, then try again."
-              actions={[{ label: 'Try again', onPress: checkBackend, primary: true }]}
-            />
-          )}
-
-          {view.kind === 'scan' && (
-            <View style={styles.card}>
-              <BarcodeScreen
-                ready={backend.kind === 'ok'}
-                onBarcode={(barcode) => void lookUp(barcode)}
-                onPhotoInstead={() => open({ kind: 'photo', barcode: null })}
-                onPastScans={() => open({ kind: 'history' })}
-              />
-            </View>
-          )}
-
-          {pastScans && (
-            <View key={pastScans.id} style={view.kind === 'history' ? undefined : styles.hidden}>
-              <HistoryScreen
-                history={history}
-                visible={view.kind === 'history'}
-                onOpen={(saved) => open({ kind: 'results', analysis: saved.analysis, saved })}
-              />
-            </View>
-          )}
-
-          {view.kind === 'loading' && (
-            <View style={styles.card}>
-
-              <StatusCard
-                kind="loading"
-                message={`Looking up barcode ${view.barcode}…`}
-                slowMessage="Still looking. The food database is slow to answer; this can take up to 20 seconds."
-              />
-
-            </View>
-          )}
-
-          {view.kind === 'error' && (
-            <StatusCard
-              kind="error"
-              title="Couldn't get the product"
-              message={view.message}
-              actions={[
-                // Looking up a past scan again failed: the saved result is still there.
-                ...(view.reason === 'refresh'
-                  ? [{ label: 'Back to the saved result', onPress: goBack, primary: true }]
-                  : []),
-                ...(view.reason !== 'refresh' && PHOTO_INSTEAD.includes(view.code)
-                  ? [
-                      {
-                        label: 'Photograph the Nutrition Facts',
-                        // No barcode is sent: with no product on screen, the photo gives the
-                        // nutrition-only result this screen offers.
-                        onPress: () => open({ kind: 'photo', barcode: null }),
-                        primary: true,
-                      },
-                    ]
-                  : []),
-                {
-                  label: 'Try again',
-                  onPress: () => void lookUp(view.barcode, view.reason),
-                  primary: view.reason !== 'refresh' && !PHOTO_INSTEAD.includes(view.code),
-                },
-                { label: 'Scan another product', onPress: scanAnother },
-              ]}
-            />
-          )}
-
-          {view.kind === 'photo' && (
-            <View style={styles.card}>
-              <LabelPhotoScreen
-                barcode={view.barcode}
-                onReading={(reading) => open({ kind: 'confirm', reading, barcode: view.barcode })}
-                onScanAnother={scanAnother}
-              />
-            </View>
-          )}
-
-          {view.kind === 'confirm' && (
-            <View style={styles.card}>
-              <ConfirmPhotoValuesScreen
-                key={current.id}
-                reading={view.reading}
-                onAnalyzed={(analysis) => {
-                  if (isOnTop(current.id)) {
-                    void history.save(analysis, 'photo');
-                    setStack((now) => showResults(now, current.id, analysis));
-                  }
-                }}
-                onRetake={goBack}
-                onTouched={() => setTouchedId(current.id)}
-                onScanAnother={scanAnother}
-              />
-            </View>
-          )}
-
-          {results && (
-            <View
-              key={results.id}
-              style={[styles.stacked, view.kind !== 'results' && styles.hidden]}
-            >
-              {results.screen.saved ? (
-                <SavedResultBar
-                  entry={results.screen.saved}
-                  onLookUpAgain={(barcode) => void lookUp(barcode, 'refresh')}
-                />
-              ) : null}
-              <ResultsScreen
-                analysis={results.screen.analysis}
-                onScanAnother={scanAnother}
-                onOpenIngredient={(ingredientId) =>
-                  open({ kind: 'ingredient', analysis: results.screen.analysis, ingredientId })
-                }
-                onRetry={
-                  // A result built from confirmed label values (its next_step is null) is not
-                  // looked up again: that would throw the confirmed values away.
-                  results.screen.analysis.product.barcode && results.screen.analysis.next_step
-                    ? () => void lookUp(results.screen.analysis.product.barcode as string)
-                    : undefined
-                }
-                onAddLabelPhoto={
-                  results.screen.analysis.next_step?.action === 'request_nutrition_photo'
-                    ? () => open({ kind: 'photo', barcode: results.screen.analysis.product.barcode })
-                    : undefined
-                }
-              />
-            </View>
-          )}
-
-          {view.kind === 'ingredient' &&
-            (ingredient ? (
-              <IngredientDetailScreen entry={ingredient} />
-            ) : (
-              <StatusCard
-                kind="error"
-                title="Ingredient not found"
-                message="We couldn't find the details for this ingredient."
-              />
-            ))}
-
-          <View style={styles.status}>
-            {backend.kind === 'loading' && <Text style={styles.statusText}>Checking backend…</Text>}
-            {backend.kind === 'ok' && (
-              <View style={styles.statusRow}>
-                <View style={[styles.dot, styles.dotOk]} />
-                <Text style={styles.statusText}>
-                  Backend connected · {shortCommit(backend.health.commit)}
+            <View style={styles.header}>
+              <Text style={styles.title}>What's in My Food?</Text>
+              {view.kind === 'scan' ? (
+                <Text style={styles.subtitle}>
+                  Scan a packaged food's barcode to see its nutrition and ingredients, explained in
+                  plain language.
                 </Text>
-              </View>
+              ) : null}
+            </View>
+
+            {view.kind === 'scan' && (
+              <ScreenTransition key={current.id} active change={change}>
+                {backend.kind === 'loading' && (
+                  <StatusCard
+                    kind="loading"
+                    indicator="pulse"
+                    message="Connecting to the server…"
+                    slowMessage="Waking the server up. After a quiet period this takes up to a minute; you can scan as soon as it's ready."
+                  />
+                )}
+
+                {backend.kind === 'error' && (
+                  <StatusCard
+                    kind="error"
+                    title="Can't reach the server"
+                    message="Check your internet connection, then try again."
+                    actions={[{ label: 'Try again', onPress: checkBackend, primary: true }]}
+                  />
+                )}
+
+                {/* Only the first home screen after launch comes in this way, not a return to it. */}
+                <RiseIn firstLaunch={change === 'none'}>
+                  <View style={styles.card}>
+                    <BarcodeScreen
+                      ready={backend.kind === 'ok'}
+                      onBarcode={(barcode, holdMs) => void lookUp(barcode, 'scan', holdMs)}
+                      onPhotoInstead={() => open({ kind: 'photo', barcode: null })}
+                      onPastScans={() => open({ kind: 'history' })}
+                    />
+                  </View>
+                </RiseIn>
+              </ScreenTransition>
             )}
-            {backend.kind === 'error' && (
-              <View style={styles.statusRow}>
-                <View style={[styles.dot, styles.dotError]} />
-                <Text style={styles.statusText}>Backend unreachable ({backend.message})</Text>
-              </View>
+
+            {pastScans && (
+              <ScreenTransition key={pastScans.id} active={view.kind === 'history'} change={change}>
+                <HistoryScreen
+                  history={history}
+                  visible={view.kind === 'history'}
+                  onOpen={(saved) => open({ kind: 'results', analysis: saved.analysis, saved })}
+                />
+              </ScreenTransition>
             )}
-            <Text style={styles.statusUrl}>{API_BASE_URL}</Text>
-            <Text style={styles.statusUrl}>App build {shortCommit(CLIENT_COMMIT)}</Text>
+
+            {view.kind === 'loading' && (
+              <ScreenTransition key={current.id} active change={change}>
+                {/* The text is what screen readers hear; the placeholders under it are skipped. */}
+                <StatusCard
+                  kind="loading"
+                  indicator="none"
+                  message={`Looking up barcode ${view.barcode}…`}
+                  slowMessage="Still looking. The food database is slow to answer; this can take up to 20 seconds."
+                />
+                <ResultsSkeleton />
+              </ScreenTransition>
+            )}
+
+            {view.kind === 'error' && (
+              <ScreenTransition key={current.id} active change={change}>
+                <StatusCard
+                  kind="error"
+                  title="Couldn't get the product"
+                  message={view.message}
+                  actions={[
+                    // Looking up a past scan again failed: the saved result is still there.
+                    ...(view.reason === 'refresh'
+                      ? [{ label: 'Back to the saved result', onPress: goBack, primary: true }]
+                      : []),
+                    ...(view.reason !== 'refresh' && PHOTO_INSTEAD.includes(view.code)
+                      ? [
+                          {
+                            label: 'Photograph the Nutrition Facts',
+                            // No barcode is sent: with no product on screen, the photo gives the
+                            // nutrition-only result this screen offers.
+                            onPress: () => open({ kind: 'photo', barcode: null }),
+                            primary: true,
+                          },
+                        ]
+                      : []),
+                    {
+                      label: 'Try again',
+                      onPress: () => void lookUp(view.barcode, view.reason),
+                      primary: view.reason !== 'refresh' && !PHOTO_INSTEAD.includes(view.code),
+                    },
+                    { label: 'Scan another product', onPress: scanAnother },
+                  ]}
+                />
+              </ScreenTransition>
+            )}
+
+            {view.kind === 'photo' && (
+              <ScreenTransition key={current.id} active change={change}>
+                <View style={styles.card}>
+                  <LabelPhotoScreen
+                    barcode={view.barcode}
+                    onReading={(reading) => open({ kind: 'confirm', reading, barcode: view.barcode })}
+                    onScanAnother={scanAnother}
+                  />
+                </View>
+              </ScreenTransition>
+            )}
+
+            {view.kind === 'confirm' && (
+              <ScreenTransition key={current.id} active change={change}>
+                <View style={styles.card}>
+                  <ConfirmPhotoValuesScreen
+                    reading={view.reading}
+                    onAnalyzed={(analysis) => {
+                      if (isOnTop(current.id)) {
+                        void history.save(analysis, 'photo');
+                        setStack((now) => showResults(now, current.id, analysis));
+                      }
+                    }}
+                    onRetake={goBack}
+                    onTouched={() => setTouchedId(current.id)}
+                    onScanAnother={scanAnother}
+                  />
+                </View>
+              </ScreenTransition>
+            )}
+
+            {results && (
+              <ScreenTransition key={results.id} active={view.kind === 'results'} change={change}>
+                {results.screen.saved ? (
+                  <SavedResultBar
+                    entry={results.screen.saved}
+                    onLookUpAgain={(barcode) => void lookUp(barcode, 'refresh')}
+                  />
+                ) : null}
+                <ResultsScreen
+                  analysis={results.screen.analysis}
+                  // Read once, as the page opens; going back to it shows it as it was.
+                  entrance={playsResultsEntrance(change)}
+                  onScanAnother={scanAnother}
+                  onOpenIngredient={(ingredientId) =>
+                    open({ kind: 'ingredient', analysis: results.screen.analysis, ingredientId })
+                  }
+                  onRetry={
+                    // A result built from confirmed label values (its next_step is null) is not
+                    // looked up again: that would throw the confirmed values away.
+                    results.screen.analysis.product.barcode && results.screen.analysis.next_step
+                      ? () => void lookUp(results.screen.analysis.product.barcode as string)
+                      : undefined
+                  }
+                  onAddLabelPhoto={
+                    results.screen.analysis.next_step?.action === 'request_nutrition_photo'
+                      ? () => open({ kind: 'photo', barcode: results.screen.analysis.product.barcode })
+                      : undefined
+                  }
+                />
+              </ScreenTransition>
+            )}
+
+            {view.kind === 'ingredient' && (
+              <ScreenTransition key={current.id} active change={change}>
+                {ingredient ? (
+                  <IngredientDetailScreen entry={ingredient} />
+                ) : (
+                  <StatusCard
+                    kind="error"
+                    title="Ingredient not found"
+                    message="We couldn't find the details for this ingredient."
+                  />
+                )}
+              </ScreenTransition>
+            )}
+
+            <View style={styles.status}>
+              {backend.kind === 'loading' && <Text style={styles.statusText}>Checking backend…</Text>}
+              {backend.kind === 'ok' && (
+                <View style={styles.statusRow}>
+                  <View style={[styles.dot, styles.dotOk]} />
+                  <Text style={styles.statusText}>
+                    Backend connected · {shortCommit(backend.health.commit)}
+                  </Text>
+                </View>
+              )}
+              {backend.kind === 'error' && (
+                <View style={styles.statusRow}>
+                  <View style={[styles.dot, styles.dotError]} />
+                  <Text style={styles.statusText}>Backend unreachable ({backend.message})</Text>
+                </View>
+              )}
+              <Text style={styles.statusUrl}>{API_BASE_URL}</Text>
+              <Text style={styles.statusUrl}>App build {shortCommit(CLIENT_COMMIT)}</Text>
+            </View>
           </View>
-        </View>
+        </ViewportProvider>
       </ScrollView>
 
       {asking ? (
@@ -460,9 +519,6 @@ const styles = StyleSheet.create({
   pageUnderBar: { paddingTop: 20 },
   column: { width: '100%', maxWidth: 520, gap: 20 },
   columnWide: { maxWidth: 760 },
-
-  stacked: { gap: 20 },
-  hidden: { display: 'none' },
 
   header: { gap: 4, alignItems: 'center' },
   title: { fontSize: 28, fontWeight: '700', color: '#1a1a1a' },

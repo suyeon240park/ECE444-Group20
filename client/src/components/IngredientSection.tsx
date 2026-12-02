@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { IngredientAnalysisResult, IngredientEntry } from '../ingredients';
 import {
@@ -10,6 +10,8 @@ import {
   unflaggedEntries,
 } from '../ingredientView';
 
+import PressableScale from './PressableScale';
+import Reveal from './Reveal';
 import { Unavailable } from './Section';
 
 /** Shown when there is no ingredient result at all, or no ingredient list to check. */
@@ -41,7 +43,8 @@ export default function IngredientSection({ result, onOpen }: Props) {
 
 
   const flagged = flaggedEntries(result);
-  const shown = showAll ? flagged : flagged.slice(0, FLAGGED_PREVIEW_COUNT);
+  const preview = flagged.slice(0, FLAGGED_PREVIEW_COUNT);
+  const extra = flagged.slice(FLAGGED_PREVIEW_COUNT);
   const hidden = flagged.length - FLAGGED_PREVIEW_COUNT;
   const others = unflaggedEntries(result);
   const showParseNote = result.warnings.some((warning) => warning.code !== 'ignored_preamble');
@@ -59,18 +62,28 @@ export default function IngredientSection({ result, onOpen }: Props) {
           <Text style={styles.groupTitle} accessibilityRole="header">
             Flagged ingredients ({flagged.length})
           </Text>
-          {shown.map((entry) => (
+          {preview.map((entry) => (
             <FlaggedCard key={entry.id} entry={entry} onOpen={onOpen} />
           ))}
+          {/* The rest fade in under the first three, and fade out before they go. */}
+          {extra.length > 0 ? (
+            <Reveal open={showAll} style={styles.group}>
+              {extra.map((entry) => (
+                <FlaggedCard key={entry.id} entry={entry} onOpen={onOpen} />
+              ))}
+            </Reveal>
+          ) : null}
           {hidden > 0 ? (
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityState={{ expanded: showAll }}
+              // The web reads only this one.
+              aria-expanded={showAll}
               onPress={() => setShowAll((value) => !value)}
-              style={({ pressed }) => [styles.moreButton, pressed && styles.dim]}
+              style={styles.moreButton}
             >
               <Text style={styles.moreText}>{showAll ? 'Show fewer' : `Show ${hidden} more`}</Text>
-            </Pressable>
+            </PressableScale>
           ) : null}
         </View>
       ) : null}
@@ -83,15 +96,15 @@ export default function IngredientSection({ result, onOpen }: Props) {
           <Text style={styles.tapHint}>Tap any name to see what it is and where the information comes from.</Text>
           <View style={styles.pills}>
             {others.map((entry) => (
-              <Pressable
+              <PressableScale
                 key={entry.id}
                 accessibilityRole="button"
                 accessibilityHint="Opens the details for this ingredient"
                 onPress={() => onOpen(entry.id)}
-                style={({ pressed }) => [styles.pill, pressed && styles.dim]}
+                style={styles.pill}
               >
                 <Text style={styles.pillText}>{entry.name} ›</Text>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         </View>
@@ -116,11 +129,11 @@ function FlaggedCard({ entry, onOpen }: { entry: IngredientEntry; onOpen: Props[
     return null;
   }
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityHint="Opens the details for this ingredient"
       onPress={() => onOpen(entry.id)}
-      style={({ pressed }) => [styles.flag, pressed && styles.dim]}
+      style={styles.flag}
     >
       <View style={styles.flagHeader}>
         <Text style={styles.flagName}>{entry.name}</Text>
@@ -128,7 +141,7 @@ function FlaggedCard({ entry, onOpen }: { entry: IngredientEntry; onOpen: Props[
       </View>
       <Text style={styles.flagCategory}>{CATEGORY_LABELS[entry.flag.category]}</Text>
       <Text style={styles.body}>{entry.flag.flag_reason}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -139,7 +152,6 @@ const styles = StyleSheet.create({
   coverage: { color: '#1a1a1a', fontWeight: '600', lineHeight: 20 },
   body: { color: '#333', lineHeight: 20 },
   muted: { color: '#777', lineHeight: 20 },
-  dim: { opacity: 0.6 },
 
   flag: {
     gap: 2,
