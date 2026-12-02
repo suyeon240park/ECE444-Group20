@@ -200,7 +200,7 @@ Set up in sprint 1 (issue #19).
 
 | Layer | Choice | Why |
 |---|---|---|
-| Client (web and mobile) | React Native with Expo SDK 57 and TypeScript, built for web, iOS and Android from one codebase | One codebase covers the browser and phones; the camera and barcode scanner come built in |
+| Client (web and mobile) | React Native with Expo SDK 58 and TypeScript, built for web, iOS and Android from one codebase | One codebase covers the browser and phones; the camera and barcode scanner come built in |
 | Backend API | Python 3.10+ with Flask | The course labs use Flask, and Python has the strongest image and data tooling |
 | Database | PostgreSQL 16 (local instance via Docker Compose) | Reserved for future persistence; not used by current code |
 | Ingredient content | Versioned JSON in `backend/content/ingredients/entries/` | 50 reviewed, sourced entries (#34, #35), validated and loaded at startup; every change is reviewed in a pull request |
