@@ -31,6 +31,7 @@ import { history } from './src/historyStore';
 
 import { findEntry } from './src/ingredientView';
 import { isMockName, MOCKS } from './src/mocks';
+import { playsResultsEntrance } from './src/motionRules';
 import {
   entry,
   nearest,
@@ -403,6 +404,8 @@ export default function App() {
               ) : null}
               <ResultsScreen
                 analysis={results.screen.analysis}
+                // Read once, as the page opens; going back to it shows it as it was.
+                entrance={playsResultsEntrance(change)}
                 onScanAnother={scanAnother}
                 onOpenIngredient={(ingredientId) =>
                   open({ kind: 'ingredient', analysis: results.screen.analysis, ingredientId })

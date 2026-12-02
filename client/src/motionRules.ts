@@ -18,6 +18,12 @@ export const DURATION = {
   pulse: 900,
   /** The scan card coming in on first launch. */
   rise: 320,
+  /** One results card fading and rising in. */
+  card: 250,
+  /** A %DV bar filling from 0 to its value. */
+  bar: 600,
+  /** Extra cards or links fading in or out when a section opens or closes. */
+  reveal: 180,
 } as const;
 
 /** How far the scan card rises on first launch. */
@@ -111,4 +117,73 @@ export function containRect(box: Size, image: Size | null | undefined): Rect {
   const width = image.width * scale;
   const height = image.height * scale;
   return { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height };
+}
+
+/** How far each results card rises as the page opens. */
+export const CARD_RISE = 12;
+/** The gap between one results card starting and the next. */
+export const CARD_STAGGER = 50;
+/** Cards further down all start at this delay, so the whole entrance takes about 400 ms. */
+export const CARD_STAGGER_MAX = 150;
+
+/**
+ * Whether the results cards come in one after another: only when the page opens (a new screen,
+ * or one that replaced loading), never when going back to it.
+ */
+export function playsResultsEntrance(change: StackChange): boolean {
+  return change === 'forward' || change === 'replace';
+}
+
+export type CardEntrance = { opacity: number; y: number; delay: number; duration: number };
+
+/**
+ * Where results card `index` (0 at the top) starts. Under Reduce Motion, or when the page is
+ * not opening, it is simply there; the screen's own fade is enough.
+ */
+export function cardEntrance(index: number, play: boolean, reduced: boolean): CardEntrance {
+  if (!play || reduced) {
+    return { opacity: 1, y: 0, delay: 0, duration: 0 };
+  }
+  const delay = Math.min(Math.max(0, index) * CARD_STAGGER, CARD_STAGGER_MAX);
+  return { opacity: 0, y: CARD_RISE, delay, duration: DURATION.card };
+}
+
+/** Health Canada's reading of %DV, marked on every bar and explained once per list. */
+export const DV_TICKS = [
+  { percent: 5, label: 'a little' },
+  { percent: 15, label: 'a lot' },
+] as const;
+
+/** The short key under the explanation: "5% a little · 15% a lot". */
+export function dvTickLegend(): string {
+  return DV_TICKS.map((tick) => `${tick.percent}% ${tick.label}`).join(' · ');
+}
+
+/**
+ * How much of a %DV bar is filled, from 0 to 1. The bar stops at 100%; the text beside it keeps
+ * the real number, e.g. 177%.
+ */
+export function dvBarFraction(percent: number | null | undefined): number {
+  if (typeof percent !== 'number' || !Number.isFinite(percent) || percent <= 0) {
+    return 0;
+  }
+  return Math.min(percent, 100) / 100;
+}
+
+/** Where a bar starts filling from. Under Reduce Motion it is full at once. */
+export function barStart(reduced: boolean): number {
+  return reduced ? 1 : 0;
+}
+
+/** Sources under an explanation: none, a single link shown as it is, or several behind a toggle. */
+export function sourcesLayout(count: number): 'none' | 'inline' | 'toggle' {
+  if (count <= 0) {
+    return 'none';
+  }
+  return count === 1 ? 'inline' : 'toggle';
+}
+
+/** How long opening or closing a section's extra content takes. Instant under Reduce Motion. */
+export function revealDuration(reduced: boolean): number {
+  return reduced ? 0 : DURATION.reveal;
 }

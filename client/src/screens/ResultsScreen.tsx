@@ -1,4 +1,7 @@
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import CardRise from '../components/CardRise';
 
 import IngredientSection from '../components/IngredientSection';
 import NutrientExplanationList from '../components/NutrientExplanationList';
@@ -6,6 +9,7 @@ import PackageNutritionTable from '../components/PackageNutritionTable';
 
 import PerBasisNutritionTable from '../components/PerBasisNutritionTable';
 import PressableScale from '../components/PressableScale';
+import ProductHeader from '../components/ProductHeader';
 import Section, { Unavailable } from '../components/Section';
 import StatusCard from '../components/StatusCard';
 import { formatDate, joinWords } from '../format';
@@ -107,6 +111,11 @@ type Props = {
   onRetry?: () => void;
   /** Fill the gaps with a Nutrition Facts photo (#63); given when the server asks for one. */
   onAddLabelPhoto?: () => void;
+  /**
+   * Read once, when the page is first drawn: the cards come in one after another. True when the
+   * page opens, not when going back to it.
+   */
+  entrance?: boolean;
 
 };
 
@@ -123,6 +132,7 @@ export default function ResultsScreen({
   onOpenIngredient,
   onRetry,
   onAddLabelPhoto,
+  entrance = false,
 }: Props) {
   const { product } = analysis;
   const nutritionOnly = analysis.result === 'nutrition_only';
@@ -138,34 +148,34 @@ export default function ResultsScreen({
       ? basis
       : null;
 
+  const [play] = useState(entrance);
+  // Each card's place from the top, for the order they come in.
+  let order = 0;
+  const card = (node: ReactNode) => (
+    <CardRise index={order++} play={play}>
+      {node}
+    </CardRise>
+  );
 
   return (
     <View style={styles.container}>
-      <Section
-        title={nutritionOnly ? 'Nutrition-only result' : (product.name ?? 'Unnamed product')}
-        subtitle={
-          nutritionOnly
-            ? "We couldn't identify the product, so this shows only the values read from your photo."
-            : (product.brand ?? 'Brand not available')
-        }
-      >
-        {product.barcode ? <Text style={styles.meta}>Barcode {product.barcode}</Text> : null}
-        <Text style={styles.meta}>
-          {sourceLine(product.source.provider, product.source.retrieved_at)}
-        </Text>
-        {product.source.url ? (
-          <Text
-            accessibilityRole="link"
-            style={styles.link}
-            onPress={() => void Linking.openURL(product.source.url as string)}
-          >
-            View this product on Open Food Facts
-          </Text>
-        ) : null}
-      </Section>
+      {card(
+        <ProductHeader
+          title={nutritionOnly ? 'Nutrition-only result' : (product.name ?? 'Unnamed product')}
+          subtitle={
+            nutritionOnly
+              ? "We couldn't identify the product, so this shows only the values read from your photo."
+              : (product.brand ?? 'Brand not available')
+          }
+          meta={[
+            ...(product.barcode ? [`Barcode ${product.barcode}`] : []),
+            sourceLine(product.source.provider, product.source.retrieved_at),
+          ]}
+          sourceUrl={product.source.url}
+        />,
+      )}
 
-      {analysis.missing_fields.length > 0 ? (
-
+      {analysis.missing_fields.length > 0 ? card(
         <StatusCard
           kind="notice"
           title="Some information is missing"
@@ -185,70 +195,68 @@ export default function ResultsScreen({
               ? [{ label: 'Photograph the Nutrition Facts', onPress: onAddLabelPhoto, primary: true }]
               : []
           }
-        />
+        />,
       ) : null}
 
-      {failedSections.length > 0 ? (
+      {failedSections.length > 0 ? card(
         <StatusCard
           kind="error"
           title="Part of the analysis didn't load"
           message={`We couldn't get ${joinWords(failedSections)} from the server. The rest is shown below.`}
           actions={onRetry ? [{ label: 'Try again', onPress: onRetry, primary: true }] : []}
-        />
-
+        />,
       ) : null}
 
-      <Section
-        title="Nutrition"
+      {card(
+        <Section
+          title="Nutrition"
+          subtitle={
+            perBasis
+              ? 'Amounts as the food database lists them.'
+              : 'The label gives amounts per serving. The whole-package column shows what you get if you eat the entire package.'
+          }
+        >
+          {nutrition && perBasis ? (
+            <PerBasisNutritionTable
+              basis={perBasis}
+              nutrients={product.nutrition.nutrients}
+              order={nutrition.rows.map((row) => row.name)}
+            />
+          ) : nutrition ? (
+            <PackageNutritionTable result={nutrition} />
+          ) : (
+            <Unavailable message={NOT_AVAILABLE} />
+          )}
+        </Section>,
+      )}
 
-        subtitle={
-          perBasis
-            ? 'Amounts as the food database lists them.'
-            : 'The label gives amounts per serving. The whole-package column shows what you get if you eat the entire package.'
-        }
-      >
-        {nutrition && perBasis ? (
-          <PerBasisNutritionTable
-            basis={perBasis}
-            nutrients={product.nutrition.nutrients}
-            order={nutrition.rows.map((row) => row.name)}
-          />
-        ) : nutrition ? (
-          <PackageNutritionTable result={nutrition} />
+      {card(
+        <Section title="What the numbers mean">
+          {analysis.explanations ? (
+            <NutrientExplanationList result={analysis.explanations} />
+          ) : (
+            <Unavailable message={EXPLANATIONS_UNAVAILABLE} />
+          )}
+        </Section>,
+      )}
 
-        ) : (
-          <Unavailable message={NOT_AVAILABLE} />
-        )}
-      </Section>
+      {card(
+        <Section title="Ingredients">
+          <IngredientSection result={analysis.ingredients} onOpen={onOpenIngredient} />
+        </Section>,
+      )}
 
-      <Section title="What the numbers mean">
-        {analysis.explanations ? (
-          <NutrientExplanationList result={analysis.explanations} />
-        ) : (
-          <Unavailable message={EXPLANATIONS_UNAVAILABLE} />
-        )}
-      </Section>
-
-      <Section title="Ingredients">
-        <IngredientSection result={analysis.ingredients} onOpen={onOpenIngredient} />
-
-      </Section>
-
-      <PressableScale
-        accessibilityRole="button"
-        onPress={onScanAnother}
-        style={styles.button}
-      >
-        <Text style={styles.buttonText}>Scan another product</Text>
-      </PressableScale>
+      {card(
+        <PressableScale accessibilityRole="button" onPress={onScanAnother} style={styles.button}>
+          <Text style={styles.buttonText}>Scan another product</Text>
+        </PressableScale>,
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { alignSelf: 'stretch', gap: 16 },
-  meta: { color: '#555' },
-  link: { color: '#1b7f3b', textDecorationLine: 'underline' },
 
   button: {
     paddingVertical: 12,

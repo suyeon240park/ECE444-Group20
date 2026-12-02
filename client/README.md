@@ -119,11 +119,21 @@ corner brackets close in with a small check for about 300 ms: it means "barcode 
 about the food. The lookup starts at once, so this never delays the result. The scan card rises in
 once on first launch, and "Connecting to the server…" has a pulsing dot.
 
+The results page starts with a pale green panel naming the product and brand (`ProductHeader`).
+When it opens, its cards fade and rise 12 px one after another, about 400 ms in all (`CardRise`);
+going back to it from an ingredient shows it as it was. Each %DV in "What the numbers mean" has a
+thin bar in one neutral colour for every nutrient, filling once to its value and stopping at 100%
+(the text keeps the real number), with marks at 5% ("a little") and 15% ("a lot"); screen readers
+skip the bars, since the text says the number (`DvBar`). "Show N more" and each "Sources (N)" toggle
+fade their content in and out (`Reveal`); the height is never animated. A single source is shown
+without a toggle.
+
 Reduce Motion is followed live on every platform: nothing moves, screens fade briefly, buttons
-dim instead of shrinking, placeholders and dots stay still, and a photo gets a still frame instead
-of the line and brackets. Motion never holds content back and never suggests a verdict. The numbers
+dim instead of shrinking, placeholders and dots stay still, a photo gets a still frame instead
+of the line and brackets, results cards are simply there, bars are full at once and toggles open
+at once. Motion never holds content back and never suggests a verdict. The numbers
 and rules are in `src/motionRules.ts`, tested in `tests/motion.test.mjs` and
-`tests/scanMotion.test.mjs`.
+`tests/scanMotion.test.mjs` and `tests/resultsMotion.test.mjs`.
 
 
 ## Loading, partial-data and error states

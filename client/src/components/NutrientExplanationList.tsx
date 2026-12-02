@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
+
+import { dvTickLegend, sourcesLayout } from '../motionRules';
 
 import type {
   ExplanationText,
@@ -6,15 +9,20 @@ import type {
   NutrientExplanationRow,
 } from '../nutrientExplanations';
 import { formatAmount } from '../packageNutrition';
+import DvBar, { DvTickKey } from './DvBar';
+import PressableScale from './PressableScale';
+import Reveal from './Reveal';
 
 type Props = { result: NutrientExplanationResult };
 
 /**
  * Each nutrient with its per-serving %DV, Health Canada's "a little" / "a lot" reading,
- * and its sourced explanation (#37, F3). No overall score is shown.
+ * and its sourced explanation (#37, F3). Each %DV has a thin bar in one neutral colour, with
+ * marks at 5% and 15%. No overall score is shown, and no colour says good or bad.
  */
 export default function NutrientExplanationList({ result }: Props) {
   const definition = result.daily_value_definition;
+  const hasBars = result.rows.some((row) => row.daily_value !== null);
   return (
     <View style={styles.container}>
       {result.basis_note ? <Text style={styles.basisNote}>{result.basis_note}</Text> : null}
@@ -25,6 +33,7 @@ export default function NutrientExplanationList({ result }: Props) {
           <Sources text={definition} />
         </View>
       ) : null}
+      {hasBars ? <DvTickKey text={dvTickLegend()} /> : null}
       {result.rows.map((row) => (
         <NutrientCard key={row.name} row={row} basisLabel={result.basis_label} />
       ))}
@@ -57,6 +66,7 @@ function NutrientCard({
             {dv.display_percent}% of your daily value
             {dv.label ? ` — ${dv.label}` : ''}
           </Text>
+          <DvBar percent={dv.display_percent} />
           {dv.interpretation_text ? (
             <Text style={styles.dvDetail}>{dv.interpretation_text}</Text>
           ) : null}
@@ -81,8 +91,15 @@ function Explanation({ text }: { text: ExplanationText }) {
   );
 }
 
+/** One source is shown as it is; several sit behind a "Sources (N)" toggle, closed at first. */
 function Sources({ text }: { text: ExplanationText }) {
-  return (
+  const [open, setOpen] = useState(false);
+  const count = text.sources.length;
+  const layout = sourcesLayout(count);
+  if (layout === 'none') {
+    return null;
+  }
+  const links = (
     <View style={styles.sources}>
       {text.sources.map((source) => (
         <Text
@@ -94,6 +111,31 @@ function Sources({ text }: { text: ExplanationText }) {
           Source: {source.publisher}, {source.title}
         </Text>
       ))}
+    </View>
+  );
+  if (layout === 'inline') {
+    return links;
+  }
+  return (
+    <View style={styles.sourcesGroup}>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={`Sources (${count})`}
+        accessibilityHint={open ? 'Hides the links' : 'Shows the links'}
+        accessibilityState={{ expanded: open }}
+        // The web reads only this one.
+        aria-expanded={open}
+        onPress={() => setOpen((value) => !value)}
+        hitSlop={8}
+        style={styles.sourcesToggle}
+      >
+        <Text style={styles.sourcesToggleText}>
+          Sources ({count}) {open ? '▴' : '▾'}
+        </Text>
+      </PressableScale>
+      <Reveal open={open} style={styles.sourcesOpen}>
+        {links}
+      </Reveal>
     </View>
   );
 }
@@ -122,6 +164,10 @@ const styles = StyleSheet.create({
   explanation: { gap: 2 },
   body: { color: '#333', lineHeight: 20 },
   sources: { gap: 2 },
+  sourcesGroup: { gap: 4, alignItems: 'flex-start' },
+  sourcesToggle: { paddingVertical: 4 },
+  sourcesOpen: { alignSelf: 'stretch' },
+  sourcesToggleText: { color: '#1b7f3b', fontSize: 12, fontWeight: '600' },
   link: { color: '#1b7f3b', fontSize: 12, textDecorationLine: 'underline' },
   muted: { color: '#777' },
 });
