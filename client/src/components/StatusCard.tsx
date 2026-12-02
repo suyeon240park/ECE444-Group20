@@ -1,7 +1,9 @@
 
 import { useEffect, useState } from 'react';
 
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+
+import PressableScale from './PressableScale';
 
 type Action = { label: string; onPress: () => void; primary?: boolean };
 
@@ -48,20 +50,19 @@ export default function StatusCard(props: Props) {
       {props.actions && props.actions.length > 0 ? (
         <View style={styles.buttons}>
           {props.actions.map((action) => (
-            <Pressable
+            <PressableScale
               key={action.label}
               accessibilityRole="button"
               onPress={action.onPress}
-              style={({ pressed }) => [
+              style={[
                 styles.button,
                 action.primary ? styles.buttonPrimary : styles.buttonSecondary,
-                pressed && styles.dim,
               ]}
             >
               <Text style={action.primary ? styles.buttonPrimaryText : styles.buttonSecondaryText}>
                 {action.label}
               </Text>
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
       ) : null}
@@ -120,8 +121,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
   },
-
-  dim: { opacity: 0.6 },
 
   buttonPrimary: { backgroundColor: '#1b7f3b', borderColor: '#1b7f3b' },
   buttonSecondary: { backgroundColor: '#fff', borderColor: '#1b7f3b' },

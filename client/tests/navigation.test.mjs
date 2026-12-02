@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { entry, nearest, popTo, push, replace, showResults, top } from '../src/navigation.ts';
+import {
+  entry,
+  nearest,
+  popTo,
+  push,
+  replace,
+  showResults,
+  stackChange,
+  top,
+} from '../src/navigation.ts';
 
 const kinds = (stack) => stack.map((item) => item.screen.kind);
 const open = (stack, screen) => push(stack, top(stack).id, entry(screen));
@@ -98,4 +107,42 @@ test('confirming a photo for a past scan keeps the list to go back to', () => {
   let stack = open(open(open(open(home(), { kind: 'history' }), oldResults), photo), confirm);
   stack = showResults(stack, top(stack).id, NEW);
   assert.deepEqual(kinds(stack), ['scan', 'history', 'results']);
+});
+
+test('opening a screen is forward, leaving it is back', () => {
+  const start = home();
+  const results = open(start, oldResults);
+  const ingredient = open(results, { kind: 'ingredient', analysis: OLD, ingredientId: 'salt' });
+  assert.equal(stackChange(start, results), 'forward');
+  assert.equal(stackChange(results, ingredient), 'forward');
+  assert.equal(stackChange(ingredient, popTo(ingredient, 2)), 'back');
+  // Several steps at once, e.g. "Scan another product" or a quick double Back.
+  assert.equal(stackChange(ingredient, popTo(ingredient, 1)), 'back');
+});
+
+test('an answer that takes the place of its own steps is a replacement', () => {
+  const waiting = open(home(), loading);
+  assert.equal(stackChange(waiting, showResults(waiting, top(waiting).id, NEW)), 'replace');
+  assert.equal(stackChange(waiting, replace(waiting, top(waiting).id, entry(error))), 'replace');
+  // A retry from older results, and a confirmed photo, both end on a shorter stack.
+  const retry = open(open(home(), oldResults), loading);
+  assert.equal(stackChange(retry, showResults(retry, top(retry).id, NEW)), 'replace');
+  const confirming = open(open(home(), photo), confirm);
+  const confirmed = showResults(confirming, top(confirming).id, NEW);
+  assert.equal(stackChange(confirming, confirmed), 'replace');
+});
+
+test('nothing changed while the same screen is on top', () => {
+  const stack = open(home(), loading);
+  assert.equal(stackChange(stack, stack), 'none');
+  assert.equal(stackChange(stack, [...stack]), 'none');
+  assert.equal(stackChange(stack, popTo(stack, 5)), 'none');
+});
+
+test('changes drawn together count as one', () => {
+  const results = open(home(), oldResults);
+  const there = open(results, { kind: 'ingredient', analysis: OLD, ingredientId: 'salt' });
+  assert.equal(stackChange(results, popTo(there, 2)), 'none');
+  const elsewhere = open(popTo(results, 1), loading);
+  assert.equal(stackChange(results, elsewhere), 'replace');
 });

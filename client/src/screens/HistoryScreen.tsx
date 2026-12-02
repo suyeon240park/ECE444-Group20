@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import PressableScale from '../components/PressableScale';
 import StatusCard from '../components/StatusCard';
 import { formatLocalDate } from '../format';
 import { HISTORY_LIMIT, type History, type HistoryEntry } from '../history';
@@ -98,11 +99,11 @@ export default function HistoryScreen({ history, onOpen, visible }: Props) {
           ];
           return (
             <View key={entry.id} style={styles.row}>
-              <Pressable
+              <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${[title, ...details].join(', ')}`}
                 onPress={() => onOpen(entry)}
-                style={({ pressed }) => [styles.open, pressed && styles.dim]}
+                style={styles.open}
               >
                 <Text style={styles.name}>{title}</Text>
                 {details.map((line) => (
@@ -110,7 +111,7 @@ export default function HistoryScreen({ history, onOpen, visible }: Props) {
                     {line}
                   </Text>
                 ))}
-              </Pressable>
+              </PressableScale>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${title}, saved ${date}`}

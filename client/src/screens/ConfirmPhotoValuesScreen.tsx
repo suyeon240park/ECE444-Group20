@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
   confirmPhotoValues,
@@ -8,6 +8,8 @@ import {
   type ConfirmOutcome,
   type ProductResult,
 } from '../analysis';
+import PressableScale from '../components/PressableScale';
+import { selectionHaptic, tapHaptic } from '../haptics';
 import {
   buildConfirmationRequest,
   buildFields,
@@ -50,13 +52,13 @@ export default function ConfirmPhotoValuesScreen({
   submit = confirmPhotoValues,
 }: Props) {
   const leave = onScanAnother ? (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       style={[styles.button, styles.buttonSecondary]}
       onPress={onScanAnother}
     >
       <Text style={styles.buttonSecondaryText}>Scan another product</Text>
-    </Pressable>
+    </PressableScale>
   ) : null;
 
   if (reading.status === 'not_found') {
@@ -64,9 +66,9 @@ export default function ConfirmPhotoValuesScreen({
       <View style={styles.container}>
         <Text style={styles.heading}>No Nutrition Facts table found</Text>
         <Text style={styles.help}>{NO_TABLE_MESSAGE}</Text>
-        <Pressable style={[styles.button, styles.buttonPrimary]} onPress={onRetake}>
+        <PressableScale style={[styles.button, styles.buttonPrimary]} onPress={onRetake}>
           <Text style={styles.buttonPrimaryText}>Retake photo</Text>
-        </Pressable>
+        </PressableScale>
         {leave}
       </View>
     );
@@ -157,9 +159,10 @@ function ConfirmForm({
         <FieldRow key={field.path} field={field} update={update} />
       ))}
 
-      <Pressable
+      <PressableScale
         style={[styles.button, styles.buttonSecondary]}
         onPress={() => {
+          selectionHaptic();
           onTouched?.();
           setFields((current) => current.map((f) => ({ ...f, confirmed: canConfirm(f) })));
         }}
@@ -167,22 +170,28 @@ function ConfirmForm({
         <Text style={styles.buttonSecondaryText}>
           {allConfirmed ? 'All values confirmed' : 'Confirm all values I checked'}
         </Text>
-      </Pressable>
+      </PressableScale>
       <View style={styles.buttons}>
-        <Pressable style={[styles.button, styles.buttonSecondary, styles.flex]} onPress={onRetake}>
+        <PressableScale
+          style={[styles.button, styles.buttonSecondary, styles.flex]}
+          onPress={onRetake}
+        >
           <Text style={styles.buttonSecondaryText}>Retake photo</Text>
-        </Pressable>
-        <Pressable
+        </PressableScale>
+        <PressableScale
           style={[styles.button, styles.buttonPrimary, styles.flex, sending && styles.dim]}
           disabled={sending}
-          onPress={() => void send()}
+          onPress={() => {
+            tapHaptic();
+            void send();
+          }}
         >
           {sending ? (
             <ActivityIndicator color="#fff" />
           ) : (
             <Text style={styles.buttonPrimaryText}>Use these values</Text>
           )}
-        </Pressable>
+        </PressableScale>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {leave}
@@ -203,20 +212,23 @@ function FieldRow({
     <View style={[styles.row, field.confirmed && styles.rowConfirmed]}>
       <View style={styles.rowHeader}>
         <Text style={styles.label}>{field.label}</Text>
-        <Pressable
+        <PressableScale
           accessibilityRole="checkbox"
           accessibilityState={{
             checked: field.confirmed,
             disabled: !confirmable,
           }}
           disabled={!confirmable}
-          onPress={() => update(field.path, { confirmed: !field.confirmed })}
+          onPress={() => {
+            selectionHaptic();
+            update(field.path, { confirmed: !field.confirmed });
+          }}
           style={[styles.check, field.confirmed && styles.checkOn, !confirmable && styles.dim]}
         >
           <Text style={field.confirmed ? styles.checkTextOn : styles.checkText}>
             {field.confirmed ? '✓ Confirmed by you' : 'Confirm'}
           </Text>
-        </Pressable>
+        </PressableScale>
       </View>
       {field.unread ? (
         <Text style={styles.warning}>
@@ -242,7 +254,7 @@ function FieldRow({
         {field.path === SERVING_PATH ? (
           <View style={styles.units}>
             {(['g', 'ml'] as const).map((unit) => (
-              <Pressable
+              <PressableScale
                 key={unit}
                 onPress={() => update(field.path, { unit })}
                 style={[styles.unit, field.unit === unit && styles.unitOn]}
@@ -250,7 +262,7 @@ function FieldRow({
                 <Text style={field.unit === unit ? styles.checkTextOn : styles.checkText}>
                   {unit === 'ml' ? 'mL' : unit}
                 </Text>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         ) : field.unit ? (

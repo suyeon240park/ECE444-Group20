@@ -79,6 +79,22 @@ export function popTo(stack: Stack, depth: number): Stack {
   return kept < stack.length ? stack.slice(0, kept) : stack;
 }
 
+/** How the screen on top changed, for the way the new one comes in. */
+export type StackChange = 'none' | 'forward' | 'back' | 'replace';
+
+/** Back when the new top was already open; forward when the old top is still under the new one. */
+export function stackChange(before: Stack, after: Stack): StackChange {
+  const from = top(before).id;
+  const to = top(after).id;
+  if (from === to) {
+    return 'none';
+  }
+  if (before.some((item) => item.id === to)) {
+    return 'back';
+  }
+  return after.some((item) => item.id === from) ? 'forward' : 'replace';
+}
+
 /** The screen of this kind on or nearest under the top, if there is one. */
 export function nearest<K extends Screen['kind']>(stack: Stack, kind: K): EntryOf<K> | null {
   const found = [...stack].reverse().find((item) => item.screen.kind === kind);

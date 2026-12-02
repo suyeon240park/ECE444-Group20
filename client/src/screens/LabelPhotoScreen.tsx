@@ -5,6 +5,7 @@ import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import type { PickedImage } from '../barcode';
 import { ERROR_MESSAGES } from '../barcodeRules';
 import StatusCard from '../components/StatusCard';
+import { tapHaptic } from '../haptics';
 import { PRIVACY_NOTICE, readLabelPhoto } from '../labelPhoto';
 import { ActionButton, PICKER_OPTIONS } from './BarcodeScreen';
 import type { PhotoReading } from './ConfirmPhotoValuesScreen';
@@ -61,6 +62,7 @@ export default function LabelPhotoScreen({ barcode, onReading, onScanAnother }: 
   }, []);
 
   async function pick(source: Source) {
+    tapHaptic();
     lastSource.current = source;
     const request = ++latestRequest.current;
     const showFailure = (message: string) => {

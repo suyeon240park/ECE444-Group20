@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { detectBarcode, type PickedImage } from '../barcode';
 import {
@@ -10,7 +10,9 @@ import {
   type BarcodeErrorCode,
   type BarcodeResult,
 } from '../barcodeRules';
+import PressableScale from '../components/PressableScale';
 import StatusCard from '../components/StatusCard';
+import { tapHaptic } from '../haptics';
 import LiveScanner, { isLiveScanSupported } from '../LiveScanner';
 import type { LiveScanOutcome } from '../liveScan';
 
@@ -114,6 +116,7 @@ export default function BarcodeScreen({
   const liveSupported = isLiveScanSupported();
 
   function startLive() {
+    tapHaptic();
     lastStart.current = 'live';
     setState({ kind: 'live', request: ++latestRequest.current });
   }
@@ -140,6 +143,7 @@ export default function BarcodeScreen({
   }
 
   async function pick(source: Source) {
+    tapHaptic();
     lastStart.current = source;
     const request = ++latestRequest.current;
     const showFailure = (code: BarcodeErrorCode, previewUri: string | null = null) => {
@@ -224,17 +228,20 @@ export default function BarcodeScreen({
           <Text style={styles.samplesLabel}>No product nearby? Try a sample:</Text>
           <View style={styles.sampleRow}>
             {SAMPLES.map((sample) => (
-              <Pressable
+              <PressableScale
                 key={sample.barcode}
                 accessibilityRole="button"
                 accessibilityLabel={`Try the sample product: ${sample.label}`}
                 accessibilityState={{ disabled: !ready }}
-                onPress={() => onBarcode(sample.barcode)}
+                onPress={() => {
+                  tapHaptic();
+                  onBarcode(sample.barcode);
+                }}
                 disabled={!ready}
-                style={({ pressed }) => [styles.sample, (pressed || !ready) && styles.buttonDim]}
+                style={[styles.sample, !ready && styles.buttonDim]}
               >
                 <Text style={styles.sampleText}>{sample.label}</Text>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         </View>
@@ -294,20 +301,20 @@ type ActionButtonProps = {
 
 export function ActionButton({ label, onPress, disabled, primary }: ActionButtonProps) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         primary ? styles.buttonPrimary : styles.buttonSecondary,
-        (pressed || disabled) && styles.buttonDim,
+        disabled && styles.buttonDim,
       ]}
     >
       <Text style={primary ? styles.buttonPrimaryText : styles.buttonSecondaryText}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 

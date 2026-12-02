@@ -1,10 +1,11 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import IngredientSection from '../components/IngredientSection';
 import NutrientExplanationList from '../components/NutrientExplanationList';
 import PackageNutritionTable from '../components/PackageNutritionTable';
 
 import PerBasisNutritionTable from '../components/PerBasisNutritionTable';
+import PressableScale from '../components/PressableScale';
 import Section, { Unavailable } from '../components/Section';
 import StatusCard from '../components/StatusCard';
 import { formatDate, joinWords } from '../format';
@@ -233,13 +234,13 @@ export default function ResultsScreen({
 
       </Section>
 
-      <Pressable
+      <PressableScale
         accessibilityRole="button"
         onPress={onScanAnother}
-        style={({ pressed }) => [styles.button, pressed && styles.buttonDim]}
+        style={styles.button}
       >
         <Text style={styles.buttonText}>Scan another product</Text>
-      </Pressable>
+      </PressableScale>
     </View>
   );
 }
@@ -258,6 +259,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#1b7f3b',
     alignItems: 'center',
   },
-  buttonDim: { opacity: 0.6 },
   buttonText: { color: '#fff', fontWeight: '600' },
 });

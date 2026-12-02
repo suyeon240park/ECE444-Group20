@@ -10,6 +10,7 @@ import {
   unflaggedEntries,
 } from '../ingredientView';
 
+import PressableScale from './PressableScale';
 import { Unavailable } from './Section';
 
 /** Shown when there is no ingredient result at all, or no ingredient list to check. */
@@ -83,15 +84,15 @@ export default function IngredientSection({ result, onOpen }: Props) {
           <Text style={styles.tapHint}>Tap any name to see what it is and where the information comes from.</Text>
           <View style={styles.pills}>
             {others.map((entry) => (
-              <Pressable
+              <PressableScale
                 key={entry.id}
                 accessibilityRole="button"
                 accessibilityHint="Opens the details for this ingredient"
                 onPress={() => onOpen(entry.id)}
-                style={({ pressed }) => [styles.pill, pressed && styles.dim]}
+                style={styles.pill}
               >
                 <Text style={styles.pillText}>{entry.name} ›</Text>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         </View>
@@ -116,11 +117,11 @@ function FlaggedCard({ entry, onOpen }: { entry: IngredientEntry; onOpen: Props[
     return null;
   }
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityHint="Opens the details for this ingredient"
       onPress={() => onOpen(entry.id)}
-      style={({ pressed }) => [styles.flag, pressed && styles.dim]}
+      style={styles.flag}
     >
       <View style={styles.flagHeader}>
         <Text style={styles.flagName}>{entry.name}</Text>
@@ -128,7 +129,7 @@ function FlaggedCard({ entry, onOpen }: { entry: IngredientEntry; onOpen: Props[
       </View>
       <Text style={styles.flagCategory}>{CATEGORY_LABELS[entry.flag.category]}</Text>
       <Text style={styles.body}>{entry.flag.flag_reason}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 

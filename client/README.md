@@ -104,6 +104,19 @@ dropped once the results open, so Back from the results goes to the scan screen.
 photo values asks first.
 
 
+## Motion
+
+React Native's own `Animated`, moving only `transform` and `opacity` (native driver on phones).
+Buttons shrink slightly while pressed (`PressableScale`). A screen slides in a short way from the
+right, or from the left when going back, and only fades when it replaces another one, e.g. loading
+by results (`ScreenTransition`). The screen before it goes at once. Main actions give a light
+haptic tap on phones (`expo-haptics`), nothing on the web.
+
+Reduce Motion is followed live on every platform: nothing moves, screens fade briefly, and buttons
+dim instead of shrinking. Motion never holds content back and never suggests a verdict. The numbers
+and rules are in `src/motionRules.ts`, tested in `tests/motion.test.mjs`.
+
+
 ## Loading, partial-data and error states
 
 Every screen shows these the same way through `src/components/StatusCard.tsx`:
@@ -145,10 +158,13 @@ client/
 │   ├── ingredientView.ts labels and helpers for showing the ingredient result
 │   ├── navigation.ts    the stack of open screens and its rules
 │   ├── useBrowserHistory.ts the browser's Back button on the web
+│   ├── motionRules.ts   durations, distances and what Reduce Motion changes; no React Native
+│   ├── motion.ts        easings, useReducedMotion()
+│   ├── haptics.ts       light taps for main actions; haptics.web.ts does nothing
 │   ├── format.ts        dates and joinWords() for text shown to people
 │   ├── history.ts       past scans: save, list, remove, clear; storage is passed in
 │   ├── historyStore.ts  the app's past scans, on AsyncStorage
-│   ├── components/      shared pieces: Section, StatusCard (loading, error, notice), nutrition tables, explanations, ingredients, source links
+│   ├── components/      shared pieces: Section, StatusCard (loading, error, notice), PressableScale, ScreenTransition, nutrition tables, explanations, ingredients, source links
 
 │   ├── mocks/           mock analysis responses for the results page
 │   └── screens/
