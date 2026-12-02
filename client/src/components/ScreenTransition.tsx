@@ -3,6 +3,7 @@ import { Animated, StyleSheet } from 'react-native';
 
 import { EASING, USE_NATIVE_DRIVER, useReducedMotion } from '../motion';
 import { screenEntrance } from '../motionRules';
+import { ViewportActive } from './InViewport';
 import type { StackChange } from '../navigation';
 
 type Props = {
@@ -56,7 +57,8 @@ export default function ScreenTransition({ active, change, children }: Props) {
     <Animated.View
       style={[styles.screen, !active && styles.hidden, { opacity, transform: [{ translateX: x }] }]}
     >
-      {children}
+      {/* What is in a hidden screen never counts as scrolled into view. */}
+      <ViewportActive active={active}>{children}</ViewportActive>
     </Animated.View>
   );
 }

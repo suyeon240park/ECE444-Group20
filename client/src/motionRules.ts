@@ -253,6 +253,49 @@ export function barStart(reduced: boolean): number {
   return reduced ? 1 : 0;
 }
 
+/** How much of a bar's height must be on screen before it fills. */
+export const BAR_VISIBLE_FRACTION = 0.3;
+/** A bar already on screen when the page opens waits this long, for its card to start rising. */
+export const BAR_OPEN_DELAY = 150;
+/** The gap between one bar starting to fill and the next, when several come into view together. */
+export const BAR_STAGGER = 70;
+/** Bars further along a sequence all start at this delay after the first, so none waits long. */
+export const BAR_STAGGER_MAX = 420;
+
+/**
+ * Whether enough of a bar is inside the visible part of the page to fill it: at least
+ * BAR_VISIBLE_FRACTION of its height. Tops are measured the same way (e.g. both from the top of
+ * the window). A bar or viewport with no height, such as one on a hidden screen, is never visible.
+ */
+export function barInView(
+  barTop: number,
+  barHeight: number,
+  viewTop: number,
+  viewHeight: number,
+): boolean {
+  if (!(barHeight > 0) || !(viewHeight > 0)) {
+    return false;
+  }
+  const shown =
+    Math.min(barTop + barHeight, viewTop + viewHeight) - Math.max(barTop, viewTop);
+  return shown > 0 && shown >= barHeight * BAR_VISIBLE_FRACTION - 1e-9;
+}
+
+/**
+ * How long a bar that just came into view waits before filling, at time `now` (ms), when the
+ * bar before it in the sequence started (or will start) at `lastStart`, or null for none yet.
+ * `onOpen`: the bar was in view as the page opened. Bars coming in together start BAR_STAGGER
+ * apart; one coming in on its own, after the others have started, fills at once.
+ */
+export function barFillDelay(now: number, lastStart: number | null, onOpen: boolean): number {
+  const base = onOpen ? BAR_OPEN_DELAY : 0;
+  if (lastStart === null) {
+    return base;
+  }
+  const next = lastStart + BAR_STAGGER - now;
+  return Math.max(base, Math.min(next, base + BAR_STAGGER_MAX));
+}
+
 /** Sources under an explanation: none, a single link shown as it is, or several behind a toggle. */
 export function sourcesLayout(count: number): 'none' | 'inline' | 'toggle' {
   if (count <= 0) {

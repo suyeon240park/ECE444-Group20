@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
-import { Animated, PixelRatio, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, PixelRatio, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 
 import { EASING, USE_NATIVE_DRIVER, useReducedMotion } from '../motion';
+import { useFirstInView } from './InViewport';
 import {
+  BAR_OPEN_DELAY,
   barStart,
   DURATION,
   DV_BAR_INTRO,
@@ -26,14 +28,11 @@ const LABEL_SIZE = 11;
 /** A generous guess at one character's width in the label font, for placing the numbers. */
 const LABEL_CHAR_WIDTH = LABEL_SIZE * 0.66;
 
-/** Waits for the card it is in to start coming in. */
-const BAR_DELAY = 150;
-
 /**
- * One %DV on a 0-100% bar: the fill in one neutral grey, filling once from 0 when first drawn,
- * over an empty track: just two shades. Marks at 5% and 15% have a light edge so they show over
- * the fill too, with their numbers under them, and the ends read
- * "0" and "100%". A value over 100% fills the bar and gets a "177% ▸" marker; the text above
+ * One %DV on a 0-100% bar: the fill in one neutral grey, filling once from 0 the first time it
+ * scrolls into view (or on mount outside a tracked scroll view), over an empty track: just two
+ * shades. Marks at 5% and 15% have a light edge so they show over the fill too, with their
+ * numbers under them, and the ends read "0" and "100%". A value over 100% fills the bar and gets a "177% ▸" marker; the text above
  * keeps the real number. Screen readers skip it, since that text says everything. Full at once
  * under Reduce Motion.
  */
@@ -44,19 +43,19 @@ export default function DvBar({ percent }: { percent: number }) {
   const [fill] = useState(() => new Animated.Value(barStart(reduced)));
   const [width, setWidth] = useState(0);
 
-  useLayoutEffect(() => {
-    if (barStart(reduced) === 1) {
-      return;
-    }
+  const trackRef = useRef<ViewInstance>(null);
+
+  // Empty until it first shows on screen, then fills once; never again after that.
+  useFirstInView(trackRef, barStart(reduced) === 0, BAR_OPEN_DELAY, (delay) => {
     Animated.timing(fill, {
       toValue: 1,
       duration: DURATION.bar,
-      delay: BAR_DELAY,
+      delay,
       easing: EASING.enter,
       useNativeDriver: USE_NATIVE_DRIVER,
       isInteraction: false,
     }).start();
-  }, []);
+  });
 
   // Reduce Motion turned on halfway: full at once.
   useEffect(() => {
@@ -77,7 +76,7 @@ export default function DvBar({ percent }: { percent: number }) {
       aria-hidden
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
-      <View style={styles.trackArea}>
+      <View ref={trackRef} style={styles.trackArea} collapsable={false}>
         <View style={styles.track}>
           <Animated.View
             style={[styles.fill, { width: `${fraction * 100}%`, transform: [{ scaleX: fill }] }]}

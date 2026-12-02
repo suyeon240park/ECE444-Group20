@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  BAR_OPEN_DELAY,
+  BAR_STAGGER,
+  BAR_STAGGER_MAX,
+  BAR_VISIBLE_FRACTION,
+  barFillDelay,
+  barInView,
   barStart,
   CARD_RISE,
   CARD_STAGGER,
@@ -166,4 +172,61 @@ test('opening a section fades briefly, or at once under Reduce Motion', () => {
   assert.equal(revealDuration(false), DURATION.reveal);
   assert.ok(DURATION.reveal > 0 && DURATION.reveal <= 250);
   assert.equal(revealDuration(true), 0);
+});
+
+test('a bar fills only once enough of it is inside the visible area', () => {
+  // A viewport from 100 to 900 (e.g. window px) and a bar 20 px tall.
+  assert.equal(barInView(300, 20, 100, 800), true);
+  // Entirely below or above.
+  assert.equal(barInView(950, 20, 100, 800), false);
+  assert.equal(barInView(60, 20, 100, 800), false);
+  // Touching the edge is not showing.
+  assert.equal(barInView(900, 20, 100, 800), false);
+  // Just a sliver at the bottom: not yet; 30% of it: yes.
+  assert.equal(barInView(898, 20, 100, 800), false);
+  assert.equal(barInView(900 - 20 * BAR_VISIBLE_FRACTION, 20, 100, 800), true);
+  // Half cut off at the top still counts.
+  assert.equal(barInView(90, 20, 100, 800), true);
+  assert.equal(barInView(95, 20, 100, 800), true);
+  assert.equal(barInView(85, 20, 100, 800), false);
+});
+
+test('a bar on a hidden screen, or with an unknown viewport, is never in view', () => {
+  // display: none measures as zero size.
+  assert.equal(barInView(0, 0, 0, 800), false);
+  assert.equal(barInView(300, 20, 0, 0), false);
+  assert.equal(barInView(Number.NaN, Number.NaN, 0, 800), false);
+});
+
+test('a bar on screen as the page opens waits for its card; later ones fill at once', () => {
+  assert.equal(barFillDelay(1000, null, true), BAR_OPEN_DELAY);
+  assert.equal(barFillDelay(1000, null, false), 0);
+  // The previous bar started long ago: no wait.
+  assert.equal(barFillDelay(5000, 1000, false), 0);
+});
+
+test('bars coming into view together fill one after another', () => {
+  let last = null;
+  const delays = [];
+  for (let i = 0; i < 4; i++) {
+    const delay = barFillDelay(1000, last, false);
+    delays.push(delay);
+    last = 1000 + delay;
+  }
+  assert.deepEqual(delays, [0, BAR_STAGGER, 2 * BAR_STAGGER, 3 * BAR_STAGGER]);
+  assert.ok(BAR_STAGGER >= 60 && BAR_STAGGER <= 80);
+  // On page open the sequence starts after the card's delay.
+  const first = barFillDelay(1000, null, true);
+  assert.equal(barFillDelay(1000, 1000 + first, true), BAR_OPEN_DELAY + BAR_STAGGER);
+});
+
+test('a long run of bars never waits more than the cap', () => {
+  let last = null;
+  let delay = 0;
+  for (let i = 0; i < 20; i++) {
+    delay = barFillDelay(1000, last, false);
+    last = 1000 + delay;
+  }
+  assert.equal(delay, BAR_STAGGER_MAX);
+  assert.equal(barFillDelay(1000, 1000 + 10_000, true), BAR_OPEN_DELAY + BAR_STAGGER_MAX);
 });

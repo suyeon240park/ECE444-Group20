@@ -125,7 +125,9 @@ going back to it from an ingredient shows it as it was. In "What the numbers mea
 above the first bar says what the bars show and gives Health Canada's rule (5% or less is a little,
 15% or more is a lot). Each %DV then has a line saying it in words, such as "22% of a day's value
 · a lot" (the words after the dot are the server's; between 5% and 15% there are none), and a
-0-100% bar in one neutral grey for every nutrient, filling once to its value (`DvBar`). The
+0-100% bar in one neutral grey for every nutrient, filling once to its value (`DvBar`). Each
+bar stays empty until it first scrolls into view, then fills, about 70 ms after any other bar
+coming in with it; it never fills again, also not on the way back (`InViewport`). The
 bar is just the fill and an empty track; marks at 5% and 15%
 have a light edge so they show over the fill too, with "0", "5%", "15%" and "100%" under the bar,
 moved apart when a narrow screen would make them touch. A value over 100% fills the bar and gets a
