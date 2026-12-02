@@ -6,21 +6,17 @@ import {
   barStart,
   DURATION,
   DV_BAR_INTRO,
-  DV_LOT_ZONE_LABEL,
   DV_TICKS,
   dvBarCapped,
   dvBarFraction,
   dvCapLabel,
   dvScaleLabelPlaces,
-  dvZoneFractions,
 } from '../motionRules';
 
 /** One colour for every nutrient, whatever its value: the bar shows an amount, not a verdict. */
 export const BAR_COLOUR = '#6b7570';
-const TRACK_COLOUR = '#f2f4f2';
-/** The "a lot" part of the track: a light neutral shade, not a warning colour. */
-const ZONE_COLOUR = '#c9d0cb';
-const ZONE_EDGE = '#aab2ac';
+/** The empty part of the bar. */
+const TRACK_COLOUR = '#e6e9e6';
 const TICK_COLOUR = '#2f3532';
 /** The thin light edge that keeps a mark visible where the fill crosses it. */
 const TICK_EDGE = '#ffffff';
@@ -35,8 +31,8 @@ const BAR_DELAY = 150;
 
 /**
  * One %DV on a 0-100% bar: the fill in one neutral grey, filling once from 0 when first drawn,
- * over a track whose "a lot" part (15% or more) is lightly shaded. Marks at 5% and 15% have a
- * light edge so they show over the fill too, with their numbers under them, and the ends read
+ * over an empty track: just two shades. Marks at 5% and 15% have a light edge so they show over
+ * the fill too, with their numbers under them, and the ends read
  * "0" and "100%". A value over 100% fills the bar and gets a "177% ▸" marker; the text above
  * keeps the real number. Screen readers skip it, since that text says everything. Full at once
  * under Reduce Motion.
@@ -45,7 +41,6 @@ export default function DvBar({ percent }: { percent: number }) {
   const reduced = useReducedMotion();
   const fraction = dvBarFraction(percent);
   const capped = dvBarCapped(percent);
-  const zone = dvZoneFractions();
   const [fill] = useState(() => new Animated.Value(barStart(reduced)));
   const [width, setWidth] = useState(0);
 
@@ -84,9 +79,6 @@ export default function DvBar({ percent }: { percent: number }) {
     >
       <View style={styles.trackArea}>
         <View style={styles.track}>
-          <View
-            style={[styles.zone, { left: `${zone.left * 100}%`, width: `${zone.width * 100}%` }]}
-          />
           <Animated.View
             style={[styles.fill, { width: `${fraction * 100}%`, transform: [{ scaleX: fill }] }]}
           />
@@ -108,17 +100,13 @@ export default function DvBar({ percent }: { percent: number }) {
           </Text>
         ))}
       </View>
-      <View style={styles.zoneRow}>
-        <View style={[styles.zoneKey, { marginLeft: `${zone.left * 100}%` }]}>
-          <View style={styles.zoneSwatch} />
-          <Text style={styles.zoneLabel}>{DV_LOT_ZONE_LABEL}</Text>
-        </View>
-        {capped ? (
+      {capped ? (
+        <View style={styles.capRow}>
           <View style={styles.cap}>
             <Text style={styles.capText}>{dvCapLabel(percent)}</Text>
           </View>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -142,12 +130,6 @@ const styles = StyleSheet.create({
     borderRadius: TRACK_HEIGHT / 2,
     backgroundColor: TRACK_COLOUR,
     overflow: 'hidden',
-  },
-  zone: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    backgroundColor: ZONE_COLOUR,
   },
   fill: {
     position: 'absolute',
@@ -178,25 +160,8 @@ const styles = StyleSheet.create({
     fontSize: LABEL_SIZE,
     textAlign: 'center',
   },
-  zoneRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    rowGap: 4,
-    marginTop: 2,
-  },
-  zoneKey: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
-  zoneSwatch: {
-    width: 12,
-    height: 8,
-    borderRadius: 2,
-    borderWidth: 1,
-    borderColor: ZONE_EDGE,
-    backgroundColor: ZONE_COLOUR,
-  },
-  zoneLabel: { color: LABEL_COLOUR, fontSize: LABEL_SIZE, flexShrink: 1 },
+  capRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
   cap: {
-    marginLeft: 'auto',
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 4,

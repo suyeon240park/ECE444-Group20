@@ -9,15 +9,12 @@ import {
   cardEntrance,
   DURATION,
   DV_BAR_INTRO,
-  DV_LOT_ZONE,
-  DV_LOT_ZONE_LABEL,
   DV_TICKS,
   dvBarCapped,
   dvBarFraction,
   dvCapLabel,
   dvMeaning,
   dvScaleLabelPlaces,
-  dvZoneFractions,
   SCALE_LABEL_GAP,
   playsResultsEntrance,
   revealDuration,
@@ -84,12 +81,6 @@ test('the marks are Health Canada\'s 5% and 15%, explained once', () => {
   );
   assert.match(DV_BAR_INTRO, /full day's value one serving gives/);
   assert.match(DV_BAR_INTRO, /5% or less is a little, 15% or more is a lot/);
-});
-
-test('the shaded "a lot" zone runs from 15% to the end of the bar', () => {
-  assert.deepEqual(DV_LOT_ZONE, { from: 15, to: 100 });
-  assert.deepEqual(dvZoneFractions(), { left: 0.15, width: 0.85 });
-  assert.equal(DV_LOT_ZONE_LABEL, 'a lot: 15% or more');
 });
 
 test("the line above a bar uses only the server's words", () => {

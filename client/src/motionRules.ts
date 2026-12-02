@@ -154,24 +154,10 @@ export const DV_TICKS = [
   { percent: 15, label: 'a lot' },
 ] as const;
 
-/** The shaded part of every bar: 15% DV or more is "a lot", up to the end of the bar. */
-export const DV_LOT_ZONE = { from: 15, to: 100 } as const;
-
-/** Under the shaded part of the bar. */
-export const DV_LOT_ZONE_LABEL = 'a lot: 15% or more';
-
 /** Said once, above the first bar. */
 export const DV_BAR_INTRO =
   "Each bar shows how much of a full day's value one serving gives. " +
   'Health Canada: 5% or less is a little, 15% or more is a lot.';
-
-/** The shaded zone as fractions of the bar's width: where it starts and how wide it is. */
-export function dvZoneFractions(): { left: number; width: number } {
-  return {
-    left: DV_LOT_ZONE.from / 100,
-    width: (DV_LOT_ZONE.to - DV_LOT_ZONE.from) / 100,
-  };
-}
 
 /**
  * The line right above a bar: "22% of a day's value · a lot". The words after the dot are the
