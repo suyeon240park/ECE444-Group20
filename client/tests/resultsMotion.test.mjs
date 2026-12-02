@@ -8,9 +8,17 @@ import {
   CARD_STAGGER_MAX,
   cardEntrance,
   DURATION,
+  DV_BAR_INTRO,
+  DV_LOT_ZONE,
+  DV_LOT_ZONE_LABEL,
   DV_TICKS,
+  dvBarCapped,
   dvBarFraction,
-  dvTickLegend,
+  dvCapLabel,
+  dvMeaning,
+  dvScaleLabelPlaces,
+  dvZoneFractions,
+  SCALE_LABEL_GAP,
   playsResultsEntrance,
   revealDuration,
   sourcesLayout,
@@ -74,7 +82,81 @@ test('the marks are Health Canada\'s 5% and 15%, explained once', () => {
     DV_TICKS.map((tick) => tick.percent),
     [5, 15],
   );
-  assert.equal(dvTickLegend(), '5% a little · 15% a lot');
+  assert.match(DV_BAR_INTRO, /full day's value one serving gives/);
+  assert.match(DV_BAR_INTRO, /5% or less is a little, 15% or more is a lot/);
+});
+
+test('the shaded "a lot" zone runs from 15% to the end of the bar', () => {
+  assert.deepEqual(DV_LOT_ZONE, { from: 15, to: 100 });
+  assert.deepEqual(dvZoneFractions(), { left: 0.15, width: 0.85 });
+  assert.equal(DV_LOT_ZONE_LABEL, 'a lot: 15% or more');
+});
+
+test("the line above a bar uses only the server's words", () => {
+  assert.equal(dvMeaning(22, 'a lot'), "22% of a day's value · a lot");
+  assert.equal(dvMeaning(3, 'a little'), "3% of a day's value · a little");
+  assert.equal(dvMeaning(12, null), "12% of a day's value");
+  assert.equal(dvMeaning(177, 'a lot'), "177% of a day's value · a lot");
+});
+
+test('a value over 100% fills the bar and is marked as cut off', () => {
+  for (const value of [0, 3, 15, 100, Number.NaN, null, undefined]) {
+    assert.equal(dvBarCapped(value), false);
+  }
+  assert.equal(dvBarCapped(101), true);
+  assert.equal(dvBarCapped(177), true);
+  assert.equal(dvBarFraction(177), 1);
+  assert.equal(dvCapLabel(177), '177% ▸');
+});
+
+function assertApart(places, width) {
+  for (const place of places) {
+    assert.ok(place.left >= 0, `${place.text} starts inside the bar`);
+    assert.ok(place.left + place.width <= width, `${place.text} ends inside the bar`);
+  }
+  for (let i = 1; i < places.length; i++) {
+    const before = places[i - 1];
+    assert.ok(
+      places[i].left >= before.left + before.width + SCALE_LABEL_GAP,
+      `${before.text} and ${places[i].text} do not touch`,
+    );
+  }
+}
+
+test('the numbers under a bar never touch, at phone widths', () => {
+  // Bars on about 375 px and 320 px screens, at normal and large text sizes.
+  for (const [width, charWidth] of [
+    [317, 7.3],
+    [262, 7.3],
+    [262, 9.5],
+    [200, 7.3],
+  ]) {
+    const places = dvScaleLabelPlaces(width, charWidth);
+    assert.deepEqual(
+      places.map((place) => place.text),
+      ['0', '5%', '15%', '100%'],
+    );
+    assertApart(places, width);
+    const end = places[3];
+    assert.equal(end.left + end.width, width, '100% sits at the right end');
+  }
+});
+
+test('mark numbers sit centred under their marks when there is room', () => {
+  const places = dvScaleLabelPlaces(1000, 7);
+  const centre = (place) => place.left + place.width / 2;
+  assert.equal(places[0].left, 0);
+  assert.equal(centre(places[1]), 50);
+  assert.equal(centre(places[2]), 150);
+});
+
+test('on a bar too narrow for all four numbers, "0" goes first', () => {
+  const places = dvScaleLabelPlaces(80, 7.3);
+  assert.deepEqual(
+    places.map((place) => place.text),
+    ['5%', '15%', '100%'],
+  );
+  assertApart(places, 80);
 });
 
 test('bars fill from empty, or are full at once under Reduce Motion', () => {

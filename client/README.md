@@ -121,10 +121,16 @@ once on first launch, and "Connecting to the server…" has a pulsing dot.
 
 The results page starts with a pale green panel naming the product and brand (`ProductHeader`).
 When it opens, its cards fade and rise 12 px one after another, about 400 ms in all (`CardRise`);
-going back to it from an ingredient shows it as it was. Each %DV in "What the numbers mean" has a
-thin bar in one neutral colour for every nutrient, filling once to its value and stopping at 100%
-(the text keeps the real number), with marks at 5% ("a little") and 15% ("a lot"); screen readers
-skip the bars, since the text says the number (`DvBar`). "Show N more" and each "Sources (N)" toggle
+going back to it from an ingredient shows it as it was. In "What the numbers mean", one sentence
+above the first bar says what the bars show and gives Health Canada's rule (5% or less is a little,
+15% or more is a lot). Each %DV then has a line saying it in words, such as "22% of a day's value
+· a lot" (the words after the dot are the server's; between 5% and 15% there are none), and a
+0-100% bar in one neutral grey for every nutrient, filling once to its value (`DvBar`). The
+15-100% part of the track is lightly shaded and labelled "a lot: 15% or more"; marks at 5% and 15%
+have a light edge so they show over the fill too, with "0", "5%", "15%" and "100%" under the bar,
+moved apart when a narrow screen would make them touch. A value over 100% fills the bar and gets a
+"177% ▸" marker. Screen readers skip the bars, since the text says everything.
+"Show N more" and each "Sources (N)" toggle
 fade their content in and out (`Reveal`); the height is never animated. A single source is shown
 without a toggle.
 

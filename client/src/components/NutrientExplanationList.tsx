@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
-import { dvTickLegend, sourcesLayout } from '../motionRules';
+import { dvMeaning, sourcesLayout } from '../motionRules';
 
 import type {
   ExplanationText,
@@ -9,7 +9,7 @@ import type {
   NutrientExplanationRow,
 } from '../nutrientExplanations';
 import { formatAmount } from '../packageNutrition';
-import DvBar, { DvTickKey } from './DvBar';
+import DvBar, { DvBarIntro } from './DvBar';
 import PressableScale from './PressableScale';
 import Reveal from './Reveal';
 
@@ -17,12 +17,14 @@ type Props = { result: NutrientExplanationResult };
 
 /**
  * Each nutrient with its per-serving %DV, Health Canada's "a little" / "a lot" reading,
- * and its sourced explanation (#37, F3). Each %DV has a thin bar in one neutral colour, with
- * marks at 5% and 15%. No overall score is shown, and no colour says good or bad.
+ * and its sourced explanation (#37, F3). Each %DV has a line saying it in words and a 0-100% bar
+ * in one neutral colour, with the "a lot" part shaded and numbered marks at 5% and 15%; one
+ * sentence above the first bar says what the bars show. No overall score is shown, and no colour
+ * says good or bad.
  */
 export default function NutrientExplanationList({ result }: Props) {
   const definition = result.daily_value_definition;
-  const hasBars = result.rows.some((row) => row.daily_value !== null);
+  const firstBar = result.rows.findIndex((row) => row.daily_value !== null);
   return (
     <View style={styles.container}>
       {result.basis_note ? <Text style={styles.basisNote}>{result.basis_note}</Text> : null}
@@ -33,9 +35,11 @@ export default function NutrientExplanationList({ result }: Props) {
           <Sources text={definition} />
         </View>
       ) : null}
-      {hasBars ? <DvTickKey text={dvTickLegend()} /> : null}
-      {result.rows.map((row) => (
-        <NutrientCard key={row.name} row={row} basisLabel={result.basis_label} />
+      {result.rows.map((row, index) => (
+        <Fragment key={row.name}>
+          {index === firstBar ? <DvBarIntro /> : null}
+          <NutrientCard row={row} basisLabel={result.basis_label} />
+        </Fragment>
       ))}
     </View>
   );
@@ -63,13 +67,10 @@ function NutrientCard({
       {dv ? (
         <View style={styles.dvBox}>
           <Text style={styles.dvPercent}>
-            {dv.display_percent}% of your daily value
-            {dv.label ? ` — ${dv.label}` : ''}
+            {dvMeaning(dv.display_percent, dv.interpretation_text)}
+            {dv.label ? <Text style={styles.dvOrigin}>{` — ${dv.label}`}</Text> : null}
           </Text>
           <DvBar percent={dv.display_percent} />
-          {dv.interpretation_text ? (
-            <Text style={styles.dvDetail}>{dv.interpretation_text}</Text>
-          ) : null}
         </View>
       ) : null}
       {row.status === 'needs_confirmation' ? (
@@ -159,7 +160,7 @@ const styles = StyleSheet.create({
   },
   dvBox: { gap: 2 },
   dvPercent: { color: '#1a1a1a', fontWeight: '500' },
-  dvDetail: { color: '#555', lineHeight: 20 },
+  dvOrigin: { color: '#555', fontWeight: '400' },
   warning: { color: '#7a4b00' },
   explanation: { gap: 2 },
   body: { color: '#333', lineHeight: 20 },

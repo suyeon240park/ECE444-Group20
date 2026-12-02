@@ -154,9 +154,91 @@ export const DV_TICKS = [
   { percent: 15, label: 'a lot' },
 ] as const;
 
-/** The short key under the explanation: "5% a little · 15% a lot". */
-export function dvTickLegend(): string {
-  return DV_TICKS.map((tick) => `${tick.percent}% ${tick.label}`).join(' · ');
+/** The shaded part of every bar: 15% DV or more is "a lot", up to the end of the bar. */
+export const DV_LOT_ZONE = { from: 15, to: 100 } as const;
+
+/** Under the shaded part of the bar. */
+export const DV_LOT_ZONE_LABEL = 'a lot: 15% or more';
+
+/** Said once, above the first bar. */
+export const DV_BAR_INTRO =
+  "Each bar shows how much of a full day's value one serving gives. " +
+  'Health Canada: 5% or less is a little, 15% or more is a lot.';
+
+/** The shaded zone as fractions of the bar's width: where it starts and how wide it is. */
+export function dvZoneFractions(): { left: number; width: number } {
+  return {
+    left: DV_LOT_ZONE.from / 100,
+    width: (DV_LOT_ZONE.to - DV_LOT_ZONE.from) / 100,
+  };
+}
+
+/**
+ * The line right above a bar: "22% of a day's value · a lot". The words after the dot are the
+ * server's interpretation, never the app's own; between 5% and 15% there are none.
+ */
+export function dvMeaning(displayPercent: number, interpretationText: string | null): string {
+  const amount = `${displayPercent}% of a day's value`;
+  return interpretationText ? `${amount} · ${interpretationText}` : amount;
+}
+
+/** True when the value is past the end of the bar, so the bar shows it is cut off. */
+export function dvBarCapped(percent: number | null | undefined): boolean {
+  return typeof percent === 'number' && Number.isFinite(percent) && percent > 100;
+}
+
+/** The end marker on a cut-off bar: "177% ▸". */
+export function dvCapLabel(percent: number): string {
+  return `${percent}% ▸`;
+}
+
+/** The numbers under a bar: both ends and the two marks. */
+export const DV_SCALE_LABELS = [
+  { text: '0', at: 0 },
+  { text: '5%', at: 5 },
+  { text: '15%', at: 15 },
+  { text: '100%', at: 100 },
+] as const;
+
+export type ScaleLabelPlace = { text: string; left: number; width: number };
+
+/** Space kept between two numbers under a bar, in px. */
+export const SCALE_LABEL_GAP = 4;
+
+/**
+ * Where each number under a bar `trackWidth` px wide goes, given a rough width per character.
+ * Each sits centred under its point, kept inside the bar; when two would touch, the later one
+ * moves right just enough (and "100%" stays at the right end, pushing the others back left).
+ * On a bar too narrow for all of them, "0" is dropped: the left end is clearly empty.
+ */
+export function dvScaleLabelPlaces(trackWidth: number, charWidth: number): ScaleLabelPlace[] {
+  const place = (labels: readonly { text: string; at: number }[]): ScaleLabelPlace[] => {
+    const placed = labels.map(({ text, at }) => {
+      const width = Math.ceil(text.length * charWidth);
+      const centred = (at / 100) * trackWidth - width / 2;
+      return { text, width, left: Math.min(Math.max(0, centred), trackWidth - width) };
+    });
+    for (let i = 1; i < placed.length; i++) {
+      const before = placed[i - 1];
+      placed[i].left = Math.max(placed[i].left, before.left + before.width + SCALE_LABEL_GAP);
+    }
+    for (let i = placed.length - 1; i >= 0; i--) {
+      const limit =
+        i === placed.length - 1
+          ? trackWidth - placed[i].width
+          : placed[i + 1].left - SCALE_LABEL_GAP - placed[i].width;
+      placed[i].left = Math.min(placed[i].left, limit);
+    }
+    return placed;
+  };
+  const all = place(DV_SCALE_LABELS);
+  if (all[0].left >= 0) {
+    return all;
+  }
+  return place(DV_SCALE_LABELS.slice(1)).map((label) => ({
+    ...label,
+    left: Math.max(0, label.left),
+  }));
 }
 
 /**
