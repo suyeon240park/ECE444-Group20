@@ -24,6 +24,16 @@ export const DURATION = {
   bar: 600,
   /** Extra cards or links fading in or out when a section opens or closes. */
   reveal: 180,
+  /** A past scan fading and sliding away after Remove. */
+  rowFade: 110,
+  /** The rows below it then closing the gap; with rowFade about 250 ms in all. */
+  rowCollapse: 140,
+  /** Every past scan fading out together after "Clear all". */
+  clearFade: 180,
+  /** A confirmed value's row tinting to the confirmed green, or back. */
+  tint: 200,
+  /** The confirm question's card settling in. */
+  dialog: 180,
 } as const;
 
 /** How far the scan card rises on first launch. */
@@ -254,4 +264,79 @@ export function sourcesLayout(count: number): 'none' | 'inline' | 'toggle' {
 /** How long opening or closing a section's extra content takes. Instant under Reduce Motion. */
 export function revealDuration(reduced: boolean): number {
   return reduced ? 0 : DURATION.reveal;
+}
+
+/** How far a removed past scan slides, to the left, while it fades. */
+export const ROW_SLIDE = 12;
+
+export type RowRemoval = { fade: number; collapse: number; slide: number };
+
+/**
+ * How a removed past scan goes: it fades and slides a little, then its space closes. Under
+ * Reduce Motion it simply disappears.
+ */
+export function rowRemoval(reduced: boolean): RowRemoval {
+  return reduced
+    ? { fade: 0, collapse: 0, slide: 0 }
+    : { fade: DURATION.rowFade, collapse: DURATION.rowCollapse, slide: ROW_SLIDE };
+}
+
+/** How long the past scans take to fade out after "Clear all". At once under Reduce Motion. */
+export function clearFadeDuration(reduced: boolean): number {
+  return reduced ? 0 : DURATION.clearFade;
+}
+
+/**
+ * Whether past scans come in one after another: only for the first list after the page opens.
+ * Going back to it from a saved result shows it as it was, since it stayed mounted.
+ */
+export function playsHistoryEntrance(firstList: boolean): boolean {
+  return firstList;
+}
+
+/** The size a check starts at when it pops in. */
+export const CHECK_POP_FROM = 0.6;
+/** The gap between one check popping in and the next, after "Confirm all values I checked". */
+export const CHECK_STAGGER = 30;
+/** Checks further down all start at this delay, so the whole set is quick. */
+export const CHECK_STAGGER_MAX = 240;
+
+export type CheckPop = { scale: number; opacity: number; delay: number; animate: boolean };
+
+/**
+ * Where a newly confirmed check starts: small and clear, then it springs to full size after
+ * `delay`. Under Reduce Motion it is simply there.
+ */
+export function checkPop(delay: number, reduced: boolean): CheckPop {
+  return reduced
+    ? { scale: 1, opacity: 1, delay: 0, animate: false }
+    : { scale: CHECK_POP_FROM, opacity: 0, delay: Math.max(0, delay), animate: true };
+}
+
+/**
+ * The delay of each value that "Confirm all" newly confirms, in the order shown: 0, 30, 60…
+ * Values that were already confirmed, or stay unconfirmed, get none.
+ */
+export function confirmAllDelays(
+  shown: readonly { path: string; before: boolean; after: boolean }[],
+): Record<string, number> {
+  const delays: Record<string, number> = {};
+  let order = 0;
+  for (const { path, before, after } of shown) {
+    if (after && !before) {
+      delays[path] = Math.min(order * CHECK_STAGGER, CHECK_STAGGER_MAX);
+      order += 1;
+    }
+  }
+  return delays;
+}
+
+/** How long a row takes to tint when its value is confirmed or unconfirmed. */
+export function tintDuration(reduced: boolean): number {
+  return reduced ? 0 : DURATION.tint;
+}
+
+/** The size the confirm question's card starts at; it is full size at once under Reduce Motion. */
+export function dialogEntrance(reduced: boolean): { scale: number; duration: number } {
+  return reduced ? { scale: 1, duration: 0 } : { scale: 0.96, duration: DURATION.dialog };
 }

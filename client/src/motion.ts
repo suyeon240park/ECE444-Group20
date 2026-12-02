@@ -17,6 +17,9 @@ export const EASING = {
 /** The release of a press: quick, with a barely visible overshoot. */
 export const PRESS_SPRING = { stiffness: 400, damping: 26, mass: 1 };
 
+/** A check popping in: quick, with a small overshoot. */
+export const CHECK_SPRING = { stiffness: 320, damping: 18, mass: 1 };
+
 // One copy for the whole app, asked for at start-up, so it is known before anything moves.
 // On the web it is read from matchMedia: react-native-web mixes up AccessibilityInfo listeners
 // that share the same source text.

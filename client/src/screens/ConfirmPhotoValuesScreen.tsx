@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
   confirmPhotoValues,
@@ -10,6 +10,8 @@ import {
 } from '../analysis';
 import PressableScale from '../components/PressableScale';
 import { selectionHaptic, tapHaptic } from '../haptics';
+import { CHECK_SPRING, EASING, USE_NATIVE_DRIVER, useReducedMotion } from '../motion';
+import { checkPop, confirmAllDelays, DURATION, tintDuration } from '../motionRules';
 import {
   buildConfirmationRequest,
   buildFields,
@@ -117,8 +119,13 @@ function ConfirmForm({
     }
   };
 
+  // After "Confirm all", how long each newly confirmed check waits before it pops in.
+  const [popDelays, setPopDelays] = useState<Record<string, number>>({});
+
   const update = (path: string, change: Partial<Field>) => {
     onTouched?.();
+    // A single change pops at once.
+    setPopDelays((now) => (Object.keys(now).length > 0 ? {} : now));
     setFields((current) =>
       current.map((field) =>
         field.path === path
@@ -150,13 +157,18 @@ function ConfirmForm({
             The serving size and servings per package change every total.
           </Text>
           {highlighted.map((field) => (
-            <FieldRow key={field.path} field={field} update={update} />
+            <FieldRow
+              key={field.path}
+              field={field}
+              update={update}
+              popDelay={popDelays[field.path]}
+            />
           ))}
         </View>
       ) : null}
 
       {nutrients.map((field) => (
-        <FieldRow key={field.path} field={field} update={update} />
+        <FieldRow key={field.path} field={field} update={update} popDelay={popDelays[field.path]} />
       ))}
 
       <PressableScale
@@ -164,6 +176,16 @@ function ConfirmForm({
         onPress={() => {
           selectionHaptic();
           onTouched?.();
+          // In the order shown, so the checks pop in from the top down.
+          setPopDelays(
+            confirmAllDelays(
+              [...highlighted, ...nutrients].map((f) => ({
+                path: f.path,
+                before: f.confirmed,
+                after: canConfirm(f),
+              })),
+            ),
+          );
           setFields((current) => current.map((f) => ({ ...f, confirmed: canConfirm(f) })));
         }}
       >
@@ -202,14 +224,92 @@ function ConfirmForm({
 function FieldRow({
   field,
   update,
+  popDelay = 0,
 }: {
   field: Field;
   update: (path: string, change: Partial<Field>) => void;
+  /** How long a newly confirmed check waits before it pops in, after "Confirm all". */
+  popDelay?: number;
 }) {
   const error = fieldError(field);
   const confirmable = canConfirm(field);
+  const reduced = useReducedMotion();
+  // 0 for a plain row, 1 for the confirmed green.
+  const [tint] = useState(() => new Animated.Value(field.confirmed ? 1 : 0));
+  const [checkScale] = useState(() => new Animated.Value(1));
+  const [checkOpacity] = useState(() => new Animated.Value(1));
+  const first = useRef(true);
+
+  // The state changes at once; only the look follows. Turning it off goes back quietly.
+  useLayoutEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const target = field.confirmed ? 1 : 0;
+    const duration = tintDuration(reduced);
+    const from = checkPop(popDelay, reduced);
+    tint.stopAnimation();
+    checkScale.stopAnimation();
+    checkOpacity.stopAnimation();
+    if (!field.confirmed || !from.animate) {
+      checkScale.setValue(1);
+      checkOpacity.setValue(1);
+    }
+    if (duration === 0) {
+      tint.setValue(target);
+      return;
+    }
+    const delay = field.confirmed ? from.delay : 0;
+    const animations = [
+      Animated.timing(tint, {
+        toValue: target,
+        duration,
+        delay,
+        easing: EASING.enter,
+        // Colours run on the JavaScript side.
+        useNativeDriver: false,
+        isInteraction: false,
+      }),
+    ];
+    if (field.confirmed && from.animate) {
+      checkScale.setValue(from.scale);
+      checkOpacity.setValue(from.opacity);
+      const settings = { useNativeDriver: USE_NATIVE_DRIVER, isInteraction: false, delay };
+      animations.push(
+        Animated.spring(checkScale, { toValue: 1, ...CHECK_SPRING, ...settings }),
+        Animated.timing(checkOpacity, { toValue: 1, duration: DURATION.pressIn, ...settings }),
+      );
+    }
+    animations.forEach((animation) => animation.start());
+    return () => animations.forEach((animation) => animation.stop());
+  }, [field.confirmed]);
+
+  // Reduce Motion turned on halfway: everything where it ends, at once.
+  useEffect(() => {
+    if (reduced) {
+      tint.stopAnimation();
+      checkScale.stopAnimation();
+      checkOpacity.stopAnimation();
+      tint.setValue(field.confirmed ? 1 : 0);
+      checkScale.setValue(1);
+      checkOpacity.setValue(1);
+    }
+  }, [reduced]);
+
+  const rowColours = {
+    backgroundColor: tint.interpolate({
+      inputRange: [0, 1],
+      outputRange: [COLOURS.row, COLOURS.rowConfirmed],
+    }),
+    borderColor: tint.interpolate({
+      inputRange: [0, 1],
+      outputRange: [COLOURS.rowBorder, COLOURS.rowBorderConfirmed],
+    }),
+  };
+
   return (
-    <View style={[styles.row, field.confirmed && styles.rowConfirmed]}>
+    <Animated.View style={[styles.row, rowColours]}>
       <View style={styles.rowHeader}>
         <Text style={styles.label}>{field.label}</Text>
         <PressableScale
@@ -218,6 +318,9 @@ function FieldRow({
             checked: field.confirmed,
             disabled: !confirmable,
           }}
+          // react-native-web ignores accessibilityState; these say the same on the web.
+          aria-checked={field.confirmed}
+          aria-disabled={!confirmable}
           disabled={!confirmable}
           onPress={() => {
             selectionHaptic();
@@ -225,9 +328,22 @@ function FieldRow({
           }}
           style={[styles.check, field.confirmed && styles.checkOn, !confirmable && styles.dim]}
         >
-          <Text style={field.confirmed ? styles.checkTextOn : styles.checkText}>
-            {field.confirmed ? '✓ Confirmed by you' : 'Confirm'}
-          </Text>
+          {field.confirmed ? (
+            <>
+              <Animated.View
+                style={{ opacity: checkOpacity, transform: [{ scale: checkScale }] }}
+                // The words say it; the mark is only for the eye.
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                aria-hidden
+              >
+                <Text style={styles.checkTextOn}>✓</Text>
+              </Animated.View>
+              <Text style={styles.checkTextOn}>Confirmed by you</Text>
+            </>
+          ) : (
+            <Text style={styles.checkText}>Confirm</Text>
+          )}
         </PressableScale>
       </View>
       {field.unread ? (
@@ -288,9 +404,17 @@ function FieldRow({
         </Text>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-    </View>
+    </Animated.View>
   );
 }
+
+/** A value's row, plain and confirmed; the tint moves between them. */
+const COLOURS = {
+  row: '#ffffff',
+  rowConfirmed: '#f1faf3',
+  rowBorder: '#e2e5e2',
+  rowBorderConfirmed: '#1b7f3b',
+};
 
 const styles = StyleSheet.create({
   container: { alignSelf: 'stretch', gap: 12 },
@@ -310,10 +434,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#e2e5e2',
-    backgroundColor: '#fff',
   },
-  rowConfirmed: { borderColor: '#1b7f3b', backgroundColor: '#f1faf3' },
   rowHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -350,6 +471,9 @@ const styles = StyleSheet.create({
   },
   unitOn: { backgroundColor: '#1b7f3b' },
   check: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     borderWidth: 1,
     borderColor: '#1b7f3b',
     borderRadius: 16,
