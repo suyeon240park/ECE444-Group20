@@ -1,9 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import type { PickedImage } from '../barcode';
 import { ERROR_MESSAGES } from '../barcodeRules';
+import { ScanPreview } from '../components/ScanOverlay';
 import StatusCard from '../components/StatusCard';
 import { tapHaptic } from '../haptics';
 import { PRIVACY_NOTICE, readLabelPhoto } from '../labelPhoto';
@@ -142,11 +143,10 @@ export default function LabelPhotoScreen({ barcode, onReading, onScanAnother }: 
       </View>
 
       {'previewUri' in state && state.previewUri ? (
-        <Image
-          source={{ uri: state.previewUri }}
-          style={styles.preview}
-          resizeMode="contain"
-          accessibilityLabel="The photo you chose"
+        // The line sweeps while the label is read; the confirm screen opens when it is.
+        <ScanPreview
+          uri={state.previewUri}
+          phase={state.kind === 'loading' ? 'checking' : 'stopped'}
         />
       ) : null}
 
@@ -191,11 +191,4 @@ const styles = StyleSheet.create({
   help: { color: '#555', lineHeight: 20 },
   privacy: { color: '#666', fontSize: 13, lineHeight: 18 },
   buttons: { flexDirection: 'row', gap: 12 },
-  preview: {
-    height: 220,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e2e5e2',
-    backgroundColor: '#f2f2f2',
-  },
 });

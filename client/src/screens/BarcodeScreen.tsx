@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { detectBarcode, type PickedImage } from '../barcode';
 import {
@@ -11,10 +11,13 @@ import {
   type BarcodeResult,
 } from '../barcodeRules';
 import PressableScale from '../components/PressableScale';
+import { ScanPreview } from '../components/ScanOverlay';
 import StatusCard from '../components/StatusCard';
 import { tapHaptic } from '../haptics';
 import LiveScanner, { isLiveScanSupported } from '../LiveScanner';
 import type { LiveScanOutcome } from '../liveScan';
+import { useReducedMotion } from '../motion';
+import { foundHold, type ScanPhase } from '../motionRules';
 
 type Source = 'camera' | 'library';
 
@@ -57,6 +60,15 @@ function toState(previewUri: string | null, outcome: BarcodeResult): ScreenState
   return { kind: 'failure', previewUri, code: outcome.code, message: outcome.message };
 }
 
+/** What is drawn over the photo in each state. */
+const PHASES: Record<ScreenState['kind'], ScanPhase | null> = {
+  idle: null,
+  live: null,
+  loading: 'checking',
+  success: 'found',
+  failure: 'stopped',
+};
+
 /** Failures that mean the photo or the camera showed no readable barcode. */
 const NO_BARCODE_CODES: readonly BarcodeErrorCode[] = ['no_barcode_found', 'live_timeout'];
 
@@ -71,8 +83,11 @@ const SAMPLES: readonly { label: string; barcode: string }[] = [
 ];
 
 type Props = {
-  /** Called once with the barcode when one is read; the results page opens from it (#41). */
-  onBarcode?: (barcode: string) => void;
+  /**
+   * Called once with the barcode when one is read; the results page opens from it (#41).
+   * `holdMs`: how long this screen may stay to show the barcode was read (0 for a sample).
+   */
+  onBarcode?: (barcode: string, holdMs?: number) => void;
   /** Opens the Nutrition Facts photo path, offered when no barcode can be read (F1, #87). */
   onPhotoInstead?: () => void;
   /** False while the server is still waking or cannot be reached; scanning waits for it. */
@@ -97,6 +112,7 @@ export default function BarcodeScreen({
   const latestRequest = useRef(0);
   // What "Try again" repeats after a failure: the last way the person started a scan.
   const lastStart = useRef<Source | 'live'>('library');
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     return () => {
@@ -106,16 +122,22 @@ export default function BarcodeScreen({
 
   useEffect(() => {
     if (state.kind === 'success') {
-      onBarcode?.(state.barcode);
+      // The brackets close in on the photo while the lookup is already on its way.
+      onBarcode?.(state.barcode, state.previewUri ? foundHold(reduced) : 0);
     }
     // Only a new result should fire it, not a new callback from a parent re-render.
   }, [state]);
 
   const busy = state.kind === 'loading' || state.kind === 'live';
+  // The barcode was read and the lookup is opening: further presses are ignored.
+  const found = state.kind === 'success';
   const waiting = busy || !ready;
   const liveSupported = isLiveScanSupported();
 
   function startLive() {
+    if (found) {
+      return;
+    }
     tapHaptic();
     lastStart.current = 'live';
     setState({ kind: 'live', request: ++latestRequest.current });
@@ -143,6 +165,9 @@ export default function BarcodeScreen({
   }
 
   async function pick(source: Source) {
+    if (found) {
+      return;
+    }
     tapHaptic();
     lastStart.current = source;
     const request = ++latestRequest.current;
@@ -234,6 +259,9 @@ export default function BarcodeScreen({
                 accessibilityLabel={`Try the sample product: ${sample.label}`}
                 accessibilityState={{ disabled: !ready }}
                 onPress={() => {
+                  if (found) {
+                    return;
+                  }
                   tapHaptic();
                   onBarcode(sample.barcode);
                 }}
@@ -252,12 +280,7 @@ export default function BarcodeScreen({
       )}
 
       {'previewUri' in state && state.previewUri ? (
-        <Image
-          source={{ uri: state.previewUri }}
-          style={styles.preview}
-          resizeMode="contain"
-          accessibilityLabel="The photo you chose"
-        />
+        <ScanPreview uri={state.previewUri} phase={PHASES[state.kind]} />
       ) : null}
 
       {state.kind === 'loading' && <StatusCard kind="loading" message="Looking for a barcode…" />}
@@ -348,11 +371,4 @@ const styles = StyleSheet.create({
     backgroundColor: '#f1faf3',
   },
   sampleText: { color: '#1b7f3b', fontSize: 13, fontWeight: '600' },
-  preview: {
-    height: 220,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e2e5e2',
-    backgroundColor: '#f2f2f2',
-  },
 });

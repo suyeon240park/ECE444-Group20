@@ -20,6 +20,8 @@ import {
 } from './src/api';
 import { fetchAnalysis } from './src/analysisApi';
 import BackButton from './src/components/BackButton';
+import RiseIn from './src/components/RiseIn';
+import ResultsSkeleton from './src/components/Skeleton';
 import ConfirmDialog from './src/components/ConfirmDialog';
 import SavedResultBar from './src/components/SavedResultBar';
 import ScreenTransition from './src/components/ScreenTransition';
@@ -113,7 +115,25 @@ export default function App() {
     return next.id;
   }
 
-  async function lookUp(barcode: string, reason: SaveReason = 'scan') {
+  /**
+   * `holdMs`: the scan screen may stay this long to show the barcode was read. The lookup starts
+   * at once, and an answer that comes sooner opens at once.
+   */
+  async function lookUp(barcode: string, reason: SaveReason = 'scan', holdMs = 0) {
+    const answer = fetchAnalysis(barcode);
+    // Set when the answer came before the hold ended: the results then open at once.
+    let early: Awaited<typeof answer> | null = null;
+    if (holdMs > 0) {
+      const from = current.id;
+      early = await Promise.race([
+        answer,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), holdMs)),
+      ]);
+      // The person went elsewhere meanwhile: the answer is not shown or saved.
+      if (!isOnTop(from)) {
+        return;
+      }
+    }
     const loading: Screen = { kind: 'loading', barcode, reason };
     let id: number;
     if (view.kind === 'error') {
@@ -124,17 +144,22 @@ export default function App() {
     } else {
       id = open(loading);
     }
-    const outcome = await fetchAnalysis(barcode);
-    // Ignored, and not saved, if the person has gone back in the meantime.
-    if (!isOnTop(id)) {
-      return;
+    let outcome = early;
+    if (outcome === null) {
+      outcome = await answer;
+      // Ignored, and not saved, if the person has gone back in the meantime.
+      if (!isOnTop(id)) {
+        return;
+      }
     }
-    if (outcome.kind === 'ok') {
-      void history.save(outcome.analysis, reason);
+    const done = outcome;
+    if (done.kind === 'ok') {
+      void history.save(done.analysis, reason);
     }
+    // With an early answer, the loading screen opened above is replaced before it is drawn.
     setStack((now) =>
-      outcome.kind === 'ok'
-        ? showResults(now, id, outcome.analysis)
+      done.kind === 'ok'
+        ? showResults(now, id, done.analysis)
         : replace(
             now,
             id,
@@ -142,8 +167,8 @@ export default function App() {
               kind: 'error',
               barcode,
               reason,
-              code: outcome.code,
-              message: outcome.message,
+              code: done.code,
+              message: done.message,
             }),
           ),
     );
@@ -207,7 +232,8 @@ export default function App() {
   // from them, so they are as they were on the way back.
   const results = nearest(stack, 'results');
   const pastScans = nearest(stack, 'history');
-  const wide = view.kind === 'results' || view.kind === 'ingredient';
+  // Loading is as wide as the results whose shape it shows.
+  const wide = view.kind === 'results' || view.kind === 'ingredient' || view.kind === 'loading';
   const ingredient =
     view.kind === 'ingredient'
       ? findEntry(view.analysis.ingredients, view.ingredientId)
@@ -251,6 +277,7 @@ export default function App() {
               {backend.kind === 'loading' && (
                 <StatusCard
                   kind="loading"
+                  indicator="pulse"
                   message="Connecting to the server…"
                   slowMessage="Waking the server up. After a quiet period this takes up to a minute; you can scan as soon as it's ready."
                 />
@@ -265,14 +292,17 @@ export default function App() {
                 />
               )}
 
-              <View style={styles.card}>
-                <BarcodeScreen
-                  ready={backend.kind === 'ok'}
-                  onBarcode={(barcode) => void lookUp(barcode)}
-                  onPhotoInstead={() => open({ kind: 'photo', barcode: null })}
-                  onPastScans={() => open({ kind: 'history' })}
-                />
-              </View>
+              {/* Only the first home screen after launch comes in this way, not a return to it. */}
+              <RiseIn firstLaunch={change === 'none'}>
+                <View style={styles.card}>
+                  <BarcodeScreen
+                    ready={backend.kind === 'ok'}
+                    onBarcode={(barcode, holdMs) => void lookUp(barcode, 'scan', holdMs)}
+                    onPhotoInstead={() => open({ kind: 'photo', barcode: null })}
+                    onPastScans={() => open({ kind: 'history' })}
+                  />
+                </View>
+              </RiseIn>
             </ScreenTransition>
           )}
 
@@ -288,15 +318,14 @@ export default function App() {
 
           {view.kind === 'loading' && (
             <ScreenTransition key={current.id} active change={change}>
-              <View style={styles.card}>
-
-                <StatusCard
-                  kind="loading"
-                  message={`Looking up barcode ${view.barcode}…`}
-                  slowMessage="Still looking. The food database is slow to answer; this can take up to 20 seconds."
-                />
-
-              </View>
+              {/* The text is what screen readers hear; the placeholders under it are skipped. */}
+              <StatusCard
+                kind="loading"
+                indicator="none"
+                message={`Looking up barcode ${view.barcode}…`}
+                slowMessage="Still looking. The food database is slow to answer; this can take up to 20 seconds."
+              />
+              <ResultsSkeleton />
             </ScreenTransition>
           )}
 

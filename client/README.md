@@ -112,17 +112,27 @@ right, or from the left when going back, and only fades when it replaces another
 by results (`ScreenTransition`). The screen before it goes at once. Main actions give a light
 haptic tap on phones (`expo-haptics`), nothing on the web.
 
-Reduce Motion is followed live on every platform: nothing moves, screens fade briefly, and buttons
-dim instead of shrinking. Motion never holds content back and never suggests a verdict. The numbers
-and rules are in `src/motionRules.ts`, tested in `tests/motion.test.mjs`.
+While a product is looked up, grey placeholders in the shape of the results page breathe gently
+under the loading text (`Skeleton`); the results replace them as soon as they arrive. While a photo
+is checked, a thin line sweeps over it, or over the webcam (`ScanOverlay`). When a barcode is read,
+corner brackets close in with a small check for about 300 ms: it means "barcode read", nothing
+about the food. The lookup starts at once, so this never delays the result. The scan card rises in
+once on first launch, and "Connecting to the server…" has a pulsing dot.
+
+Reduce Motion is followed live on every platform: nothing moves, screens fade briefly, buttons
+dim instead of shrinking, placeholders and dots stay still, and a photo gets a still frame instead
+of the line and brackets. Motion never holds content back and never suggests a verdict. The numbers
+and rules are in `src/motionRules.ts`, tested in `tests/motion.test.mjs` and
+`tests/scanMotion.test.mjs`.
 
 
 ## Loading, partial-data and error states
 
 Every screen shows these the same way through `src/components/StatusCard.tsx`:
 
-- **Loading:** a spinner and a line saying what is happening. A product lookup that takes more
-  than 8 seconds says it is taking longer than usual (the request stops after 20 seconds).
+- **Loading:** a spinner, or placeholders for a product lookup, and a line saying what is
+  happening. A product lookup that takes more than 8 seconds says it is taking longer than usual
+  (the request stops after 20 seconds).
 - **Error:** a plain message and what to do next. A failed scan offers "Try again" (it repeats
   how the scan was started). A failed lookup offers "Try again" and "Scan another product".
 - **Partial data:** an amber notice on the results page lists what is missing and what is still
